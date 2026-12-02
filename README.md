@@ -4,8 +4,6 @@ A dark, ocean-themed [Herdr](https://herdr.dev) window for working on many repos
 
 ![Personal layout](preview.png)
 
-The preview blurs the terminal and space names, which were private. Only the layout's chrome is readable.
-
 ## What it gives you
 
 - **Sidebar:** spaces and agents, with an inbox bell that shows a red dot while an agent is blocked or done.
