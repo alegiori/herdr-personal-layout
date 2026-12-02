@@ -1,0 +1,7 @@
+{
+  "$schema": "./mod.schema.json",
+  "place": "none",
+  "settings": {},
+  "title": "Linear Issues",
+  "version": "3.0.0"
+}
