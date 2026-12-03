@@ -2,7 +2,7 @@
 import { foldersTo } from "../files/filter.js";
 import { IconButton } from "./ui.js";
 
-const DOTFILES = "better-files.dotfiles";
+const DOTFILES = "file-browser.dotfiles";
 
 // Shown unless turned off, and remembered on this computer. Storage can be missing or
 // refuse, and then the choice lasts until Herdr restarts.

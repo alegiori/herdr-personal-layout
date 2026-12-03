@@ -4,7 +4,7 @@ import { agents, hc, run, shared, setShared } from "herdr";
 
 const NEW_AGENT = "new:";
 const SPAWN = "spawn:";
-const COMPOSE = "better-files.compose";
+const COMPOSE = "file-browser.compose";
 const NOTICE_MS = 5000;
 
 export const agentName = (agent) => agent?.tab_name || agent?.title || agent?.address || "agent";
@@ -15,7 +15,7 @@ export const agentMethods = {
   },
 
   newAgentChoices() {
-    return (shared("better-files.new-agents") ?? []).map((a) => ({
+    return (shared("file-browser.new-agents") ?? []).map((a) => ({
       address: `${NEW_AGENT}${a.key}`,
       isNew: true,
       run: a.run,
@@ -26,7 +26,7 @@ export const agentMethods = {
   // A sub-agent has to be the parent's own kind, so an agent we can't match has none.
   spawnRun(parent) {
     return (
-      (shared("better-files.new-agents") ?? []).find((a) => a.key === parent.program?.key)?.run ??
+      (shared("file-browser.new-agents") ?? []).find((a) => a.key === parent.program?.key)?.run ??
       null
     );
   },

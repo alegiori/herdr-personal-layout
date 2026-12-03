@@ -13,14 +13,14 @@ A dark, "ocean" themed Herdr window for working on many repos with coding agents
 
 ## How it behaves
 
-- The panel stack shows one of: Files (`better-files`), Issues (`linear-issues`, Linear), Repos (`hurbie-repos`), Notes (`quick-notes`), Teams (`teams-chats`).
+- The panel stack shows one of: Files (`file-browser`), Issues (`linear-issues`, Linear), Repos (`hurbie-repos`), Notes (`quick-notes`), Teams (`teams-chats`).
 - The Repos panel groups hurbie repos by area or feature, opens a changes card for every repo with pending changes, and offers stage, discard, commit, sync and merge.
 - The sidebar's bell button opens the agent inbox (`huntaway-inbox`, if installed) and shows a red dot while an agent is blocked or done.
 
 ## Built from
 
 - Layout: `layouts/Personal.json`, cloned from Herdr's `main` layout (0.1.18). Theme: `themes/ocean.json`.
-- Mods, all in `mods/`: `back-and-forward` (PostHog, MIT), `better-files`, `better-sidebar`, `better-tabs`, `linear-issues`, `hurbie-repos`, `quick-notes`, `spotify-mpris` (Jeff Arese, MIT), `teams-chats`, `usage-limits`.
+- Mods, all in `mods/`: `back-and-forward` (PostHog, MIT), `file-browser`, `better-sidebar`, `better-tabs`, `linear-issues`, `hurbie-repos`, `quick-notes`, `spotify-mpris` (Jeff Arese, MIT), `teams-chats`, `usage-limits`.
 - Shipped Herdr mods used and not included: `workspace-chrome`, `workspace-status`, `pane`.
 
 ## Watch out

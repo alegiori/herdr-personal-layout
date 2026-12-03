@@ -35,7 +35,7 @@ const COLOR_TICK_MS = 16;
 // Copies go in a hidden folder: saving any other file in a mod's folder makes Herdr reload
 // the mod, which threw the tree away on every picture opened. The copy itself, and how it's
 // named, is in files/shell.js.
-const CACHE = "mods/better-files/.cache";
+const CACHE = "mods/file-browser/.cache";
 const extension = (path) => path.split(".").pop().toLowerCase();
 const absolute = (copy) => (copy ? `${appHome()}/${copy}` : "");
 const COPIED_MS = 1500;
@@ -62,7 +62,7 @@ export const viewerMethods = {
     if (entry && holds(entry)) return;
     const space = entry?.space ?? this.viewerSpace;
     const tab = focused()?.tab;
-    if (!tab || !panes().some((p) => p.tab === tab && p.mod === "better-files")) return;
+    if (!tab || !panes().some((p) => p.tab === tab && p.mod === "file-browser")) return;
     // Focus can sit in another space while this tab opens; that space's tab isn't this one.
     if ((where.get(tab) ?? space) !== space) return;
     const rest = Object.entries(viewerEntries()).filter(([id]) => id !== this.viewerId).map(([, other]) => other);
@@ -304,7 +304,7 @@ export const viewerMethods = {
       title: this.isDirty() ? `● ${name}` : name,
       detail: [folder, this.viewerEntry()?.preview ? "Preview" : null].filter(Boolean).join(" · "),
       // color: a full-colour picture, which Better Changes' pane header draws untinted.
-      ...(picture ? { icon: picture, color: true } : { icon: "mods/better-files/icons/file.svg" }),
+      ...(picture ? { icon: picture, color: true } : { icon: "mods/file-browser/icons/file.svg" }),
     };
   },
 
@@ -312,7 +312,7 @@ export const viewerMethods = {
     // Never onto a tab in another space: that one has its own viewer.
     const entry = this.viewerEntry();
     const tab = entry && !this.wrongTab(entry) ? entry.tab : null;
-    const pane = tab && panes().find((p) => p.mod === "better-files" && p.tab === tab)?.pane;
+    const pane = tab && panes().find((p) => p.mod === "file-browser" && p.tab === tab)?.pane;
     const head = this.viewerHead();
     if (!pane || !head) return;
     const heads = shared("pane-heads") ?? {};
@@ -973,7 +973,7 @@ export const viewerMethods = {
     const head = this.viewerHead();
     const inHeader = this.headerShowsTitle();
     const root = v_flex()
-      .id("better-files-viewer")
+      .id("file-browser-viewer")
       .relative()
       .size_full()
       .min_w(0)

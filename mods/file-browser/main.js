@@ -1,8 +1,8 @@
-// Better Files: a read-only file browser. One class plays three roles, each its own copy:
+// File Browser: a read-only file browser. One class plays three roles, each its own copy:
 //   the sidebar        the tree, and the box for a prompt to an agent
 //   a viewer           a file in a centre tab
 //   the menu           a popup at the pointer on right-click
-// shared("better-files.*") connects them. The class is built from:
+// shared("file-browser.*") connects them. The class is built from:
 //   files/reads.js        the folder tree and Git's view of it
 //   files/file-icons.js   Better Icons' pictures, when it's installed
 //   files/filter.js       what the filter matches, from a list of every file
@@ -31,22 +31,23 @@ import { savedDotfiles, toolMethods } from "./views/tools.js";
 import { keyMethods } from "./views/keys.js";
 import { viewerMethods } from "./views/viewer.js";
 import { contextMenuMethods } from "./views/context-menu.js";
+import { recentMethods } from "./views/recent.js";
 
 const DEFAULT_SETTINGS = { refresh: { tree: "10s", file: "2s" }, editors: [], fileManager: { name: "", command: [] }, gutter: true, markdown: "preview" };
 const SYNC_MS = 300;
-const CLEANUP_KEY = "better-files.cleanup";
-const CLEANUP_OVERFLOW = "better-files.cleanupOverflow";
-const CLEANUP_GENERATION = "better-files.cleanupGeneration";
+const CLEANUP_KEY = "file-browser.cleanup";
+const CLEANUP_OVERFLOW = "file-browser.cleanupOverflow";
+const CLEANUP_GENERATION = "file-browser.cleanupGeneration";
 const CLEANUP_LIMIT = 256;
 const CLEANUP_DELAY_MS = 10000;
 const CLEANUP_BATCH = 32;
-const CACHE_COPY = /^mods\/better-files\/\.cache\/[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/;
+const CACHE_COPY = /^mods\/file-browser\/\.cache\/[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/;
 const SWEEP_COPY = /^v[a-z0-9]+(?:-m\d+)?-(?:\d+|[0-9a-f]{16})-\d+\.(?:png|jpe?g|gif|webp|bmp|svg)(?:\.part)?$/i;
 let cleanupWorker = null;
 const cacheOwners = new Set();
 const cleanupProtectedOwners = new Set();
 
-class BetterFiles extends View {
+class FileBrowser extends View {
   init(given, cx) {
     const p = props() ?? given ?? {};
     this.mode = p.mode ?? "sidebar";
@@ -63,7 +64,7 @@ class BetterFiles extends View {
     // Better Tabs draws this on a file's tab.
     setShared("mod-icons", {
       ...(shared("mod-icons") ?? {}),
-      "better-files": "mods/better-files/icons/file.svg",
+      "file-browser": "mods/file-browser/icons/file.svg",
     });
     followFileIcons(this, cx);
     if (this.mode === "viewer") return this.initViewer(p, cx);
@@ -84,7 +85,7 @@ class BetterFiles extends View {
     this.syncViewer(cx);
     cx.timer.every(SYNC_MS, (cx) => this.syncViewer(cx));
     cx.spawn(async (cx) => {
-      const { settings } = await loadSettings("better-files", DEFAULT_SETTINGS);
+      const { settings } = await loadSettings("file-browser", DEFAULT_SETTINGS);
       this.markdownDefault = settings.markdown === "code" ? "code" : "preview";
       cx.notify();
       // Folding can't change once a view is made, so turning the gutter off starts a new one.
@@ -137,14 +138,14 @@ class BetterFiles extends View {
     this.agentsOn = this.on ?? null;
     cx.timer.every(SYNC_MS, (cx) => this.follow(cx));
     cx.spawn(async (cx) => {
-      const { settings, problems } = await loadSettings("better-files", DEFAULT_SETTINGS);
-      for (const problem of problems) console.warn(`better-files mod.json settings: ${problem}`);
+      const { settings, problems } = await loadSettings("file-browser", DEFAULT_SETTINGS);
+      for (const problem of problems) console.warn(`file-browser mod.json settings: ${problem}`);
       this.findEditors(cx, Array.isArray(settings.editors) ? settings.editors : []);
       this.shareFileManager(settings.fileManager);
       cx.timer.every(Math.max(1000, duration(settings.refresh.tree, 10000)), (cx) => this.refresh(cx));
     });
     cx.spawn(async (cx) => {
-      // "focus" gives the tree the keyboard, for a key bound to better-files.focus.
+      // "focus" gives the tree the keyboard, for a key bound to file-browser.focus.
       for (;;) {
         const command = await nextCommand();
         if (command === "refresh") this.refresh(cx);
@@ -164,7 +165,7 @@ class BetterFiles extends View {
     if (this.imageReading || this.markdownLocalPending?.size) this.markCleanupPending(true);
     cacheOwners.delete(this.viewerId);
     if (cleanupProtectedOwners.delete(this.viewerId)) this.markCleanupPending(false);
-    const copies = [...new Set([this.imageCopy, ...(this.imageCopies ?? []), ...(this.markdownCopies?.values() ?? [])])].filter((c) => c && !c.startsWith("mods/better-files/.cache/web-"));
+    const copies = [...new Set([this.imageCopy, ...(this.imageCopies ?? []), ...(this.markdownCopies?.values() ?? [])])].filter((c) => c && !c.startsWith("mods/file-browser/.cache/web-"));
     this.queueCleanup(copies);
     if (await this.dropCopies(copies)) {
       this.imageCopies?.clear();
@@ -185,7 +186,7 @@ class BetterFiles extends View {
   markCleanupPending(wait) {
     setShared(CLEANUP_GENERATION, (Number(shared(CLEANUP_GENERATION)) || 0) + 1);
     setShared(CLEANUP_OVERFLOW, true);
-    if (wait) setShared("better-files.cleanupNotBefore", Math.max(Number(shared("better-files.cleanupNotBefore")) || 0, Date.now() + 15000));
+    if (wait) setShared("file-browser.cleanupNotBefore", Math.max(Number(shared("file-browser.cleanupNotBefore")) || 0, Date.now() + 15000));
   }
 
   releaseCacheOwner() {
@@ -201,12 +202,12 @@ class BetterFiles extends View {
     }
     const overflow = shared(CLEANUP_OVERFLOW) === true;
     if (cleanupWorker || Date.now() < (this.cleanupNext ?? 0) || (!Array.isArray(queue) && !overflow)) return;
-    if (Date.now() < (Number(shared("better-files.cleanupNotBefore")) || 0)) return;
-    const viewers = shared("better-files.viewers") ?? {};
+    if (Date.now() < (Number(shared("file-browser.cleanupNotBefore")) || 0)) return;
+    const viewers = shared("file-browser.viewers") ?? {};
     const active = [...Object.keys(viewers), ...cacheOwners];
     if (this.mode === "viewer" && this.viewerId) active.push(this.viewerId);
     const batch = (Array.isArray(queue) ? queue : []).filter(path => typeof path === "string" && CACHE_COPY.test(path) &&
-      !active.some(id => path.startsWith(`mods/better-files/.cache/${id}-`))).slice(0, CLEANUP_BATCH);
+      !active.some(id => path.startsWith(`mods/file-browser/.cache/${id}-`))).slice(0, CLEANUP_BATCH);
     if (!batch.length && !overflow) return;
     this.cleanupNext = Date.now() + CLEANUP_DELAY_MS;
     const worker = { owner: this };
@@ -216,9 +217,9 @@ class BetterFiles extends View {
         if (batch.length) {
           const failed = [];
           for (const path of batch) {
-            const owners = [...cacheOwners, ...Object.keys(shared("better-files.viewers") ?? {})];
+            const owners = [...cacheOwners, ...Object.keys(shared("file-browser.viewers") ?? {})];
             if (cleanupWorker !== worker) return;
-            if (owners.some(id => path.startsWith(`mods/better-files/.cache/${id}-`)) || !(await this.dropCopies([path]))) failed.push(path);
+            if (owners.some(id => path.startsWith(`mods/file-browser/.cache/${id}-`)) || !(await this.dropCopies([path]))) failed.push(path);
             if (cleanupWorker !== worker) return;
           }
           const latest = shared(CLEANUP_KEY);
@@ -227,7 +228,7 @@ class BetterFiles extends View {
             this.queueCleanup(failed);
           }
         }
-        if (overflow && Date.now() >= (Number(shared("better-files.cleanupNotBefore")) || 0)) await this.sweepCleanup(active, worker);
+        if (overflow && Date.now() >= (Number(shared("file-browser.cleanupNotBefore")) || 0)) await this.sweepCleanup(active, worker);
       } finally {
         if (cleanupWorker === worker) cleanupWorker = null;
       }
@@ -244,11 +245,11 @@ class BetterFiles extends View {
       this.cleanupConfirmEmpty = false;
     }
     const offset = this.cleanupOffset ?? 0;
-    const { program, args } = pickCleanupListing(`${appHome()}/mods/better-files/.cache`, offset, window()?.platform);
+    const { program, args } = pickCleanupListing(`${appHome()}/mods/file-browser/.cache`, offset, window()?.platform);
     const result = await exec(program, args, {}).catch(() => null);
     if (cleanupWorker !== worker || result?.code !== 0 || generation !== (Number(shared(CLEANUP_GENERATION)) || 0) ||
-      Date.now() < (Number(shared("better-files.cleanupNotBefore")) || 0)) return;
-    const viewers = shared("better-files.viewers") ?? {};
+      Date.now() < (Number(shared("file-browser.cleanupNotBefore")) || 0)) return;
+    const viewers = shared("file-browser.viewers") ?? {};
     active = [...new Set([...active, ...Object.keys(viewers), ...cacheOwners])];
     for (const id of cleanupProtectedOwners) if (!active.includes(id)) cleanupProtectedOwners.delete(id);
     const fields = result.stdout.split("\0");
@@ -262,7 +263,7 @@ class BetterFiles extends View {
       if (owners.length) {
         this.cleanupSawProtected = true;
         for (const id of owners) cleanupProtectedOwners.add(id);
-      } else names.push(`mods/better-files/.cache/${name}`);
+      } else names.push(`mods/file-browser/.cache/${name}`);
     }
     let removed = 0;
     if (names.length) {
@@ -270,8 +271,8 @@ class BetterFiles extends View {
       this.cleanupConfirmEmpty = false;
       for (const path of names) {
         if (cleanupWorker !== worker || generation !== (Number(shared(CLEANUP_GENERATION)) || 0)) return;
-        const owners = [...cacheOwners, ...Object.keys(shared("better-files.viewers") ?? {})];
-        const protectedBy = owners.filter(id => path.startsWith(`mods/better-files/.cache/${id}-`));
+        const owners = [...cacheOwners, ...Object.keys(shared("file-browser.viewers") ?? {})];
+        const protectedBy = owners.filter(id => path.startsWith(`mods/file-browser/.cache/${id}-`));
         if (protectedBy.length) {
           this.cleanupSawProtected = true;
           for (const id of protectedBy) cleanupProtectedOwners.add(id);
@@ -286,7 +287,7 @@ class BetterFiles extends View {
       this.cleanupOffset = 0;
       if (!this.cleanupSawCopies && !this.cleanupSawProtected && !(shared(CLEANUP_KEY)?.length)) {
         if (this.cleanupConfirmEmpty && generation === (Number(shared(CLEANUP_GENERATION)) || 0) &&
-          Date.now() >= (Number(shared("better-files.cleanupNotBefore")) || 0)) setShared(CLEANUP_OVERFLOW, false);
+          Date.now() >= (Number(shared("file-browser.cleanupNotBefore")) || 0)) setShared(CLEANUP_OVERFLOW, false);
         else this.cleanupConfirmEmpty = true;
       } else this.cleanupConfirmEmpty = false;
       this.cleanupSawCopies = false;
@@ -316,7 +317,7 @@ class BetterFiles extends View {
 }
 
 Object.assign(
-  BetterFiles.prototype,
+  FileBrowser.prototype,
   readMethods,
   openMethods,
   outsideMethods,
@@ -328,6 +329,7 @@ Object.assign(
   keyMethods,
   viewerMethods,
   contextMenuMethods,
+  recentMethods,
 );
 
-export default BetterFiles;
+export default FileBrowser;

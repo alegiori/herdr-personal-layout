@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Better Files mod.json",
-  "description": "What Herdr reads from Better Files's mod.json, and the settings it takes.",
+  "title": "File Browser mod.json",
+  "description": "What Herdr reads from File Browser's mod.json, and the settings it takes.",
   "type": "object",
   "properties": {
     "$schema": {

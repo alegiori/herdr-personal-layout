@@ -43,7 +43,7 @@ export const treeMethods = {
 
   showRowMenu(target) {
     openOverlay({
-      mod: "better-files",
+      mod: "file-browser",
       kind: "popup",
       width: 260,
       height: 520,
@@ -209,8 +209,8 @@ export const treeMethods = {
 
   sidebarView() {
     const t = theme();
-    const failure = this.error ?? this.treeError ?? shared("better-files.error");
-    const root = Panel({ id: "better-files" }).child(
+    const failure = this.error ?? this.treeError ?? shared("file-browser.error");
+    const root = Panel({ id: "file-browser" }).child(
       PanelHeader()
         .child(
           h_flex()
@@ -233,9 +233,11 @@ export const treeMethods = {
           }),
         ),
     );
+    const recent = this.recentView(t);
+    if (recent) root.child(recent);
     if (this.root) root.child(this.filterRow(t));
     if (failure) root.child(Message(failure, true));
-    if (shared("better-files.cleanupOverflow")) root.child(Message("Image cache cleanup is pending. Keep Better Files open to retry.", true));
+    if (shared("file-browser.cleanupOverflow")) root.child(Message("Image cache cleanup is pending. Keep File Browser open to retry.", true));
     if (this.notice) root.child(Message(this.notice));
     const body = v_flex()
       .id("files-list")

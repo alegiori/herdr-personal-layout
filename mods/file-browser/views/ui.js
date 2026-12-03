@@ -16,7 +16,7 @@ export const codeFont = () => settings().font_family ?? "JetBrains Mono";
 export const codeSize = () => settings().font_size ?? 14;
 
 export const Icon = (name, size = 14) =>
-  svg(`mods/better-files/icons/${name}.svg`).size(size).flex_none();
+  svg(`mods/file-browser/icons/${name}.svg`).size(size).flex_none();
 
 // A file's or folder's icon: Better Icons' full-colour one when it's installed, else this
 // mod's own, tinted. t: the theme the caller already holds, so a row asks Herdr for nothing more.

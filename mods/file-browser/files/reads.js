@@ -1,4 +1,4 @@
-// Tree behavior follows Herdr 0.1.16's Files mod, with Better Files'
+// Tree behavior follows Herdr 0.1.16's Files mod, with File Browser'
 // centre-tab location, filter, per-folder settings, and refillable row limit.
 import { spaces, panes, focused, exec, watchFolder, window } from "herdr";
 import { PER_FOLDER, TOTAL_ROWS, parseStatus, sortEntries } from "./model.js";
@@ -91,9 +91,17 @@ function liveFolder(space) {
 }
 
 export const readMethods = {
+  // A recent folder picked from the list, until the followed place changes.
+  location() {
+    const followed = this.followedLocation();
+    if (this.pinned?.from === JSON.stringify(followed)) return this.pinned.place;
+    this.pinned = null;
+    return followed;
+  },
+
   // The focused pane's folder. A file or diff tab has no folder of its own, so looking at
   // one keeps the tree where it was instead of jumping back to the space's.
-  location() {
+  followedLocation() {
     const space = spaces().find((s) => s.active);
     const f = focused();
     const pane = f?.pane ? panes().find((p) => p.pane === f.pane) : null;
@@ -138,6 +146,7 @@ export const readMethods = {
       this.context = { key };
       this.root = cwd;
       this.on = on;
+      if (cwd) this.rememberFolder(cwd, on);
       this.entries = new Map();
       this.folderLists = new Map();
       this.folderReads = new Map();

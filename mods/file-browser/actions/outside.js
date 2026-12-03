@@ -11,9 +11,9 @@ import {
   revealError,
 } from "../files/shell.js";
 
-const FOUND = "better-files.editors";
-const ERROR = "better-files.error";
-const FILE_MANAGER = "better-files.file-manager";
+const FOUND = "file-browser.editors";
+const ERROR = "file-browser.error";
+const FILE_MANAGER = "file-browser.file-manager";
 
 export const foundEditors = () => shared(FOUND) ?? [];
 
@@ -65,7 +65,7 @@ export const outsideMethods = {
       const manifest = await readTextFile(`${appHome()}/mods/better-changes/mod.json`).catch(
         () => null,
       );
-      setShared("better-files.has-changes", Boolean(manifest));
+      setShared("file-browser.has-changes", Boolean(manifest));
       cx.notify();
     });
   },
@@ -75,11 +75,11 @@ export const outsideMethods = {
       try {
         const known = await knownAgents({ on: on ?? null });
         setShared(
-          "better-files.new-agents",
+          "file-browser.new-agents",
           known.filter((a) => a.installed).map((a) => ({ key: a.key, name: a.name, run: a.run })),
         );
       } catch {
-        setShared("better-files.new-agents", []);
+        setShared("file-browser.new-agents", []);
       }
       cx.notify();
     });

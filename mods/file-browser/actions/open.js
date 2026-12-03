@@ -4,7 +4,7 @@
 import { panes, run, shared, setShared, spaces } from "herdr";
 import { baseName } from "../files/model.js";
 
-const VIEWERS = "better-files.viewers";
+const VIEWERS = "file-browser.viewers";
 const OPENING_MS = 1500;
 const PRUNE_AFTER_MS = 15000;
 
@@ -17,7 +17,7 @@ export const openMethods = {
   },
 
   tabIsLive(tab) {
-    return panes().some((p) => p.tab === tab && p.mod === "better-files");
+    return panes().some((p) => p.tab === tab && p.mod === "file-browser");
   },
 
   viewerIsLive(entry) {
@@ -59,13 +59,13 @@ export const openMethods = {
     const id = `v${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
     // Tabs that aren't this one, so it can tell its own when it opens.
     const others = panes()
-      .filter((p) => p.mod === "better-files")
+      .filter((p) => p.mod === "file-browser")
       .map((p) => p.tab);
     this.setViewer(id, { space, file, preview, tab: null, others, at: Date.now() });
     run("tab.new", {
       space,
       name: baseName(file.path),
-      mod: "better-files",
+      mod: "file-browser",
       props: { mode: "viewer", viewer: id, space, file },
     });
     return id;
