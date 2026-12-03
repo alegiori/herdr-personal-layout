@@ -10,7 +10,7 @@ import { Pipelines, POLL as PIPE_POLL, ACTIVE } from "./pipelines.js";
 import { openDialog, icon, perform_and_report } from "./menu.js";
 
 const POLL_MS = 60000, OPEN_POLL_MS = 5000, CONCURRENCY = 6;
-const GRAPH = (name) => `mods/git-graph/icons/${name}.svg`;
+const GRAPH = (name) => `mods/hurbie-repos/icons/${name}.svg`;
 const CHEVRON = (open) => `mods/better-sidebar/icons/chevron-${open ? "down" : "right"}.svg`;
 // GitLab pipeline status → glyph and colour name of the theme.
 const PIPE = { success: ["✓", "ansi2"], failed: ["✕", "ansi1"], running: ["◔", "ansi3"], pending: ["◔", "ansi3"], created: ["○", "dim"], waiting_for_resource: ["○", "dim"],
@@ -430,7 +430,7 @@ export class Panel {
       .when(tracksBase(r), (e) => e.child(this.badge(t, `tracks ${s.upstream}`, t.ansi1)))
       .when((sync || s?.ahead || s?.behind) && !this.busy.has(r.dir), (e) => e.child(h_flex().id(`sync-${r.dir}`).h(20).px(6).gap(4).items_center().rounded(5).text_size(11).text_color(t.foreground).cursor_pointer().hover((st) => st.bg(t.raised)).tooltip(`Sync with the remote: pull ${s?.behind ?? 0}, push ${s?.ahead ?? 0}`)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .on_click((_e, cx) => { cx.stop_propagation(); this.act({ type: "sync", repo: slim(r) }, cx, { reopen: false }); }).child(svg("mods/git-graph/icons/refresh.svg").size(13).flex_none())
+        .on_click((_e, cx) => { cx.stop_propagation(); this.act({ type: "sync", repo: slim(r) }, cx, { reopen: false }); }).child(svg("mods/hurbie-repos/icons/refresh.svg").size(13).flex_none())
         .when(Boolean(s?.ahead || s?.behind), (e2) => e2.child(div().child(`${s.behind ?? 0}↓ ${s.ahead ?? 0}↑`)))))
       .when(this.busy.has(r.dir), (e) => e.child(div().text_size(10.5).text_color(t.dim).child("working…")))
       .child(h_flex().id(`more-${r.dir}`).size(22).flex_none().items_center().justify_center().rounded(5).cursor_pointer().text_color(t.muted).hover((st) => st.bg(t.raised)).tooltip("More actions")
@@ -454,7 +454,7 @@ export class Panel {
         .when(on, (e) => e.bg(t.selected)).hover((st) => st.bg(t.hover)).on_click((_e, cx) => this.pickFile(r, f, cx))
         .child(div().min_w(0).truncate().flex_1().text_color(t.foreground).child(f.name))
         .when(f.kind !== "deleted", (e) => e.child(tiny(`fo-${f.group}-${f.path}`, svg(icon("go-to-file")).size(14).flex_none(), "Open file", () => this.openInViewer(r, f))))
-        .when(f.group !== "staged", (e) => e.child(tiny(`fd-${f.group}-${f.path}`, svg("mods/git-graph/icons/reset.svg").size(14).flex_none(), "Discard changes", (cx) => this.filesOp(r, "discard", [f], cx))))
+        .when(f.group !== "staged", (e) => e.child(tiny(`fd-${f.group}-${f.path}`, svg("mods/hurbie-repos/icons/reset.svg").size(14).flex_none(), "Discard changes", (cx) => this.filesOp(r, "discard", [f], cx))))
         .child(tiny(`fs-${f.group}-${f.path}`, svg(f.group === "staged" ? "mods/workspace-chrome/minus.svg" : "mods/better-sidebar/icons/plus.svg").size(18).flex_none(), f.group === "staged" ? "Unstage" : "Stage", (cx) => this.filesOp(r, f.group === "staged" ? "unstage" : "stage", [f], cx), true))
         .child(div().w(16).h(24).flex_none().flex().items_center().justify_center().text_size(13).font_semibold().text_color(tone).child(f.letter));
     };

@@ -1,6 +1,6 @@
 # Personal
 
-A dark, "ocean" themed Herdr window for working on many repos with coding agents. A narrow left sidebar lists spaces and agents, a tab bar with back/forward arrows sits on top, and a right-hand panel stack (hidden until opened) holds files, git changes, Linear issues, repos, a git graph, notes and Teams chats. A status bar at the bottom shows usage limits and Spotify.
+A dark, "ocean" themed Herdr window for working on many repos with coding agents. A narrow left sidebar lists spaces and agents, a tab bar with back/forward arrows sits on top, and a right-hand panel stack (hidden until opened) holds files, Linear issues, repos, notes and Teams chats. A status bar at the bottom shows usage limits and Spotify.
 
 ## What you see
 
@@ -13,19 +13,19 @@ A dark, "ocean" themed Herdr window for working on many repos with coding agents
 
 ## How it behaves
 
-- The panel stack shows one of: Files (`better-files`), Changes (`gitview`), Issues (`linear-issues`, Linear), Repos (`hurbie-repos`), Git graph (`git-graph`), Notes (`quick-notes`), Teams (`teams-chats`).
+- The panel stack shows one of: Files (`better-files`), Issues (`linear-issues`, Linear), Repos (`hurbie-repos`), Notes (`quick-notes`), Teams (`teams-chats`).
 - The Repos panel groups hurbie repos by area or feature, opens a changes card for every repo with pending changes, and offers stage, discard, commit, sync and merge.
 - The sidebar's bell button opens the agent inbox (`huntaway-inbox`, if installed) and shows a red dot while an agent is blocked or done.
 
 ## Built from
 
 - Layout: `layouts/Personal.json`, cloned from Herdr's `main` layout (0.1.18). Theme: `themes/ocean.json`.
-- Mods, all in `mods/`: `back-and-forward` (PostHog, MIT), `better-files`, `better-sidebar`, `better-tabs`, `linear-issues`, `git-graph`, `gitview`, `hurbie-repos`, `quick-notes`, `spotify-mpris` (Jeff Arese, MIT), `teams-chats`, `usage-limits`, `workspace-status-left` (a clone of Herdr's `workspace-status`).
+- Mods, all in `mods/`: `back-and-forward` (PostHog, MIT), `better-files`, `better-sidebar`, `better-tabs`, `linear-issues`, `hurbie-repos`, `quick-notes`, `spotify-mpris` (Jeff Arese, MIT), `teams-chats`, `usage-limits`, `workspace-status-left` (a clone of Herdr's `workspace-status`).
 - Shipped Herdr mods used and not included: `workspace-chrome`.
 
 ## Watch out
 
-- Not included: the compiled helpers `mods/gitview/bin/herdr-gitview` and `mods/linear-issues/bin/herdr-linear`, and `mods/gitview/config.json` (it holds machine paths). The Changes and Issues panels need them from their original sources.
+- Not included: the compiled helper `mods/linear-issues/bin/herdr-linear`. The Issues panel needs it from its original source.
 - `hurbie-repos` assumes a hurbie workspace (`~/hurbie_contexts/<name>`) and a GitLab token on the machine. It runs `git` and `curl`.
 - `teams-chats` signs in to Microsoft Graph with a device code and keeps its token under the Herdr home's `data/`.
 - `linear-issues` needs a Linear sign-in. `usage-limits` reads local agent session files. `spotify-mpris` needs Linux MPRIS.

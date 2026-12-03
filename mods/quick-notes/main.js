@@ -9,7 +9,7 @@ import { parseBlocks, joinBlocks, onEnter, slashQuery, slashItems, applySlash } 
 import { FormatMenu, MENU_HEIGHT } from "./menu.js";
 
 const ICON = (name) => `mods/better-sidebar/icons/${name}.svg`;
-const GRAPH = (name) => `mods/git-graph/icons/${name}.svg`;
+const GRAPH = (name) => `mods/quick-notes/icons/${name}.svg`;
 const SAVE_DELAY_MS = 500;
 
 const ago = (ms) => {

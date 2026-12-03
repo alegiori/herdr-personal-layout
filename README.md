@@ -8,7 +8,7 @@ A dark, ocean-themed [Herdr](https://herdr.dev) window for working on many repos
 
 - **Sidebar:** spaces and agents, with an inbox bell that shows a red dot while an agent is blocked or done.
 - **Top bar:** back and forward arrows, a tab bar, and a toggle for the right-hand panel.
-- **Right panel**, one at a time: Files, Changes, Linear issues, Hurbie repos, Git graph, Notes and Teams chats.
+- **Right panel**, one at a time: Files, Linear issues, Hurbie repos, Notes and Teams chats.
 - **Bottom bar:** workspace status, agent usage limits and Spotify.
 
 The Hurbie repos panel groups repos by area or feature. It opens a changes card for each repo with pending changes, with stage, discard, commit, sync and merge.
@@ -28,8 +28,8 @@ Back up your own `mods/` first, because a mod with the same name is overwritten.
 
 ## What is not included
 
-- Herdr's own mods (`workspace-chrome`, `pane`, `changes`): they ship with Herdr.
-- The compiled helpers `mods/gitview/bin/herdr-gitview` and `mods/linear-issues/bin/herdr-linear`. The Changes and Issues panels need them from their original sources.
+- Herdr's own mods (`workspace-chrome`, `pane`): they ship with Herdr.
+- The compiled helper `mods/linear-issues/bin/herdr-linear`. The Issues panel needs it from its original source.
 
 ## Things to know
 
@@ -41,7 +41,7 @@ Back up your own `mods/` first, because a mod with the same name is overwritten.
 
 - `back-and-forward`: PostHog Inc, MIT.
 - `spotify-mpris`: Jeff Arese, MIT.
-- `git-graph` icons are drawn after [Lucide](https://lucide.dev) (ISC).
+- The icons in `hurbie-repos` and `quick-notes` are drawn after [Lucide](https://lucide.dev) (ISC).
 - The other mods have no license file. Check with their authors before reusing them.
 
 See [RECIPE.md](RECIPE.md) for the brief to rebuild this layout from scratch.

@@ -82,13 +82,13 @@ export class Dialog {
     const match = (n) => !q || n.toLowerCase().includes(q);
     const row = (name, remote) => h_flex().id(`hb-${remote ? "r" : "l"}-${name}`).h(28).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
       .when(name === this.spec.current, (e) => e.bg(t.selected)).on_click((_e, cx) => this.pickBranch(name, cx, remote))
-      .child(svg(icon("mods/git-graph/icons/branch.svg")).size(13).flex_none().text_color(remote ? t.dim : t.muted))
+      .child(svg(icon("mods/hurbie-repos/icons/branch.svg")).size(13).flex_none().text_color(remote ? t.dim : t.muted))
       .child(div().flex_1().min_w(0).truncate().text_color(remote ? t.muted : t.foreground).child(name))
       .when(remote, (e) => e.child(div().text_size(10.5).text_color(t.dim).child("origin")))
       .when(name === this.spec.current, (e) => e.child(div().text_size(10.5).text_color(t.dim).child("current")));
     return v_flex().flex_1().min_h(0).gap(4)
       .when(!this.spec.pick, (e) => e.child(h_flex().id("hb-new").h(30).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().text_color(t.accent).hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.newBranch(cx))
-        .child(svg(icon("mods/git-graph/icons/plus.svg")).size(13).flex_none()).child(div().child("Create new branch…"))))
+        .child(svg(icon("mods/hurbie-repos/icons/plus.svg")).size(13).flex_none()).child(div().child("Create new branch…"))))
       .child(v_flex().id("hb-list").flex_1().min_h(0).overflow_y_scroll()
         .children(b ? [...b.local.filter(match).map((n) => row(n, false)), ...b.remote.filter(match).map((n) => row(n, true))] : [div().p(8).text_color(t.dim).child("Loading branches…")]));
   }
@@ -119,7 +119,7 @@ export class Dialog {
         const on = Boolean(this.values[c.id]);
         return h_flex().id(`hd-check-${c.id}`).pt(12).gap(9).items_center().cursor_pointer().on_click((_e, cx) => { this.values[c.id] = !on; cx.notify(); })
           .child(div().size(15).flex_none().rounded(4).border_1().border_color(on ? t.accent : t.input).when(on, (e) => e.bg(t.accent)).flex().items_center().justify_center()
-            .when(on, (e) => e.child(svg(icon("mods/git-graph/icons/check.svg")).size(11).text_color(t.accent_foreground))))
+            .when(on, (e) => e.child(svg(icon("mods/hurbie-repos/icons/check.svg")).size(11).text_color(t.accent_foreground))))
           .child(div().flex_1().text_color(t.foreground).child(c.label));
       }))
       .when(Boolean(this.error), (e) => e.child(v_flex().pt(12).text_size(12).text_color(t.ansi1).children(String(this.error).split("\n").map((l) => div().min_h(15).child(l)))))
