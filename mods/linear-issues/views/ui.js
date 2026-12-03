@@ -43,12 +43,15 @@ export function ProjectStateIcon(state, size = 14) {
   return Icon(`project-${name}`, size).text_color(color);
 }
 
+// Linear's orange for Urgent.
+const URGENT_ORANGE = "#F2994A";
+
 // Three bars lit up to the priority (1 urgent … 4 low), as Linear draws it.
 export function PriorityIcon(priority, size = 14) {
   const t = theme();
-  if (priority === 1) return Icon("priority-urgent", size).text_color(t.ansi3);
+  if (priority === 1) return Icon("priority-urgent", size).text_color(URGENT_ORANGE);
   if (!priority) return Icon("priority-none", size).text_color(t.dim);
-  const lit = 4 - priority; // high 3, medium 2, low 1
+  const lit = 5 - priority; // high (2) 3 bars, medium (3) 2, low (4) 1
   const bar = (n, height) =>
     div().w(size * 0.2).h(height).rounded(1).bg(n <= lit ? t.muted : `${t.dim.slice(0, 7)}66`);
   return h_flex()
@@ -110,6 +113,36 @@ export function ProjectIcon(project, size = 16) {
     .font_semibold()
     .text_color(color)
     .child((project?.name ?? "?")[0].toUpperCase());
+}
+
+// A write's outcome, floating at the bottom of the panel: a green check and "Saved",
+// or a red cross and "Error" with the reason as its tooltip.
+export function SaveToast({ id, ok, detail }) {
+  const t = theme();
+  return h_flex()
+    .absolute()
+    .left(0)
+    .right(0)
+    .bottom(14)
+    .justify_center()
+    .child(
+      h_flex()
+        .id(`issue-save-toast-${id}`)
+        .h(30)
+        .px(12)
+        .gap(7)
+        .items_center()
+        .rounded(15)
+        .border_1()
+        .border_color(t.border)
+        .bg(t.popover)
+        .text_size(TEXT.small)
+        .font_medium()
+        .text_color(t.foreground)
+        .when(Boolean(detail), (el) => el.tooltip(detail))
+        .child(Icon(ok ? "state-completed" : "state-canceled", 14).text_color(ok ? t.ansi2 : t.ansi1))
+        .child(ok ? "Saved" : "Error"),
+    );
 }
 
 // A bordered property pill, as on Linear's issue and project pages.

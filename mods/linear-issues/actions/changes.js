@@ -12,7 +12,22 @@ const ROW_UPDATE_MUTATION =
 const PROJECT_UPDATE_MUTATION =
   "mutation($id:String!,$input:ProjectUpdateInput!){projectUpdate(id:$id,input:$input){success project{id state status{id name type color} priority priorityLabel lead{id name displayName} members{nodes{id name displayName}}}}}";
 
+// How long the "Saved" or "Error" pill stays at the bottom.
+const SAVE_TOAST_MS = 2500;
+
 export const changeMethods = {
+  // The outcome of a write, as a pill at the bottom of the panel. An error's message
+  // is the pill's tooltip.
+  showSaved(ok, detail, cx) {
+    const id = (this.saveToast?.id ?? 0) + 1;
+    this.saveToast = { id, ok, detail };
+    cx.timer.after(SAVE_TOAST_MS, (cx) => {
+      if (this.saveToast?.id !== id) return;
+      this.saveToast = null;
+      cx.notify();
+    });
+  },
+
   // A project's status, priority, lead or members, from its Overview. The answer is merged
   // into the open page and the Projects list.
   updateProject(project, input, label, cx) {
@@ -29,9 +44,9 @@ export const changeMethods = {
         if (detail?.data) detail.data = { ...detail.data, ...updated };
         const meta = this.projectMeta?.get(project.name);
         if (meta) this.projectMeta.set(project.name, { ...meta, ...updated });
-        this.notice = `${label} saved to Linear.`;
+        this.showSaved(true, null, cx);
       } catch (e) {
-        this.error = e.message;
+        this.showSaved(false, e.message, cx);
       } finally {
         this.mutating = false;
         cx.notify();
@@ -58,9 +73,9 @@ export const changeMethods = {
         for (const detail of this.projectDetails?.values() ?? []) if (detail.issues) detail.issues = merge(detail.issues);
         if (this.favorites) this.favorites.issues = merge(this.favorites.issues);
         if (this.issue?.id === issue.id) this.issue = { ...this.issue, ...updated };
-        this.notice = `${label} saved to Linear.`;
+        this.showSaved(true, null, cx);
       } catch (e) {
-        this.error = e.message;
+        this.showSaved(false, e.message, cx);
       } finally {
         this.mutating = false;
         cx.notify();
@@ -98,9 +113,9 @@ export const changeMethods = {
         this.branchIssues = this.branchIssues.map(merge);
         this.items = this.items.map(merge);
         this.editingDescription = null;
-        this.notice = "Description saved to Linear.";
+        this.showSaved(true, null, cx);
       } catch (e) {
-        this.error = e.message;
+        this.showSaved(false, e.message, cx);
       } finally {
         this.mutating = false;
         cx.notify();
@@ -127,9 +142,9 @@ export const changeMethods = {
           this.branchIssues = this.branchIssues.map((i) => (i.id === issue.id ? this.issue : i));
           this.items = this.items.map((i) => (i.id === issue.id ? { ...i, ...updated } : i));
         }
-        this.notice = `${label} saved to Linear.`;
+        this.showSaved(true, null, cx);
       } catch (e) {
-        if (key === this.spaceKey) this.error = e.message;
+        if (key === this.spaceKey) this.showSaved(false, e.message, cx);
       } finally {
         this.mutating = false;
         cx.notify();
@@ -194,11 +209,11 @@ export const changeMethods = {
         await this.api({ action: "comment", issue: issue.id, body, parent });
         if (key !== this.spaceKey || issue.id !== this.issue?.id) return;
         saved();
-        this.notice = "Saved to Linear.";
+        this.showSaved(true, null, cx);
         this.openIssue(issue.identifier, cx);
       } catch (e) {
         if (key === this.spaceKey)
-          this.error = `${e.message}. Refresh before retrying if the request may have succeeded.`;
+          this.showSaved(false, `${e.message}. Refresh before retrying if the request may have succeeded.`, cx);
       } finally {
         this.mutating = false;
         cx.notify();

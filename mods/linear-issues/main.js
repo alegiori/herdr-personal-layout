@@ -25,7 +25,7 @@ import { detailMethods } from "./views/detail.js";
 import { commentMethods } from "./views/comments.js";
 import { displayMethods } from "./views/display.js";
 import { keyProblem, panelShown } from "./linear/model.js";
-import { Busy, Panel } from "./views/ui.js";
+import { Busy, Panel, SaveToast } from "./views/ui.js";
 import { readGitHubIssues } from "./github/reads.js";
 import { renderGitHubPanel } from "./github/panel.js";
 
@@ -247,8 +247,8 @@ class LinearIssues extends View {
       return renderGitHubPanel(root, this.github, this.settingsProblems, (cx) => this.refreshGitHub(cx));
     const problem = keyProblem(this.error);
     if (problem) return this.renderKeyProblem(root, problem);
-    if (this.issue) return this.renderDetail(root);
-    return this.opening ? this.renderOpening(root) : this.renderList(root);
+    const view = this.issue ? this.renderDetail(root) : this.opening ? this.renderOpening(root) : this.renderList(root);
+    return this.saveToast ? view.relative().child(SaveToast(this.saveToast)) : view;
   }
 }
 

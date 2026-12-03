@@ -77,8 +77,9 @@ export const readMethods = {
     cx.notify();
   },
 
+  // The list is the same in every space (my issues), so its cache isn't per space.
   listKey() {
-    return `${this.spaceKey}:${this.scope}:${this.state}:${this.team}:${this.serverSearch ?? ""}`;
+    return `${this.scope}:${this.state}:${this.team}:${this.serverSearch ?? ""}`;
   },
 
   // A refresh re-reads page one and keeps any further pages already loaded.
@@ -200,15 +201,23 @@ export const readMethods = {
     });
   },
 
+  // An issue read before shows at once from memory; the read then brings it up to date.
   openIssue(identifier, cx) {
     const token = ++this.detailToken;
     const key = this.spaceKey;
+    this.issueCache ??= new Map();
+    const cached = this.issueCache.get(identifier);
+    if (cached && this.issue?.identifier !== identifier) {
+      this.adoptIssue(cached);
+      this.opening = null;
+    }
     this.detailLoading = true;
     this.error = null;
     cx.spawn(async (cx) => {
       try {
         await this.ensureViewer();
         const issue = await this.api({ action: "detail", identifier });
+        this.issueCache.set(identifier, issue);
         if (token !== this.detailToken || key !== this.spaceKey) return;
         this.adoptIssue(issue);
         this.loadIssueExtras(issue, cx);

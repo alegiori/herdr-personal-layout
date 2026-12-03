@@ -8,11 +8,11 @@ import { identifiersIn, searchQuery } from "./model.js";
 const MAX_BRANCH_CANDIDATES = 4;
 
 export const discoveryMethods = {
-  // Everything below resets when the space, folder or branch changes.
+  // What belongs to a space resets when the space, folder or branch changes. My issues, the
+  // projects and every issue already read stay, so the new space shows at once and refreshes after.
   changeSpace(sp, key, cx) {
     this.rememberView();
     this.restoreSelection = null;
-    this.lastUpdated = null;
     // Invalidate in-flight requests before clearing space-specific state.
     this.spaceKey = key;
     this.sp = sp;
@@ -27,14 +27,12 @@ export const discoveryMethods = {
     this.branch = null;
     this.branchIssues = [];
     this.linkedIdentifiers = new Set();
-    this.listLoaded = false;
+    this.listLoaded = this.items.length > 0;
     this.branchLoaded = false;
     this.contextSince = Date.now();
     this.notice = null;
     this.issue = null;
     this.opening = null;
-    this.items = [];
-    this.cursor = "";
     this.error = null;
     this.loading = false;
     this.detailLoading = false;
@@ -48,6 +46,12 @@ export const discoveryMethods = {
       return;
     }
     this.restoreView();
+    // The issue this space had open, from memory; the refresh below reads it again.
+    const remembered = this.restoreSelection && this.issueCache?.get(this.restoreSelection);
+    if (remembered) {
+      this.adoptIssue(remembered);
+      this.restoreSelection = null;
+    }
     this.refresh(cx);
   },
 
