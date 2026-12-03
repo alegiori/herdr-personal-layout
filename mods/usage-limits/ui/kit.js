@@ -30,8 +30,15 @@ export function sessionNumberColor(level, text, t) {
 
 export const limitNumberColor = (level, text, t) => (text === NO_READING ? t.dim : levelColor(level, t));
 
-export function usageBar(width, fill, tick, color, t) {
+// How strong the projection is drawn: the fill's own colour, darker.
+const PROJECTION_OPACITY = 0.4;
+
+// `projected` (0..1, optional) continues the fill, darker, to where use would reach by the
+// reset at the current rate. Drawn first, so the fill sits on top of it.
+export function usageBar(width, fill, tick, color, t, projected = null) {
   return div().relative().w(width).h(4).rounded(2).bg(t.border).flex_none()
+    .when(projected != null && projected > fill, (b) =>
+      b.child(div().absolute().left(0).top(0).h(4).rounded(2).w(Math.round(width * projected)).bg(color).opacity(PROJECTION_OPACITY)))
     .child(div().absolute().left(0).top(0).h(4).rounded(2).w(Math.round(width * fill)).bg(color))
     .when(tick != null, (b) => b.child(div().absolute().top(-2).left(Math.round(width * tick)).w(1).h(8).bg(t.foreground).opacity(0.75)));
 }

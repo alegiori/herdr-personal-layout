@@ -1,4 +1,7 @@
 import { timeLeft, level, pace, ago, tokens } from "./format.js";
+
+// The darker part of a bar: where use would reach by the reset at today's rate.
+const projectedFill = (p) => (p?.projected != null ? fillOf(p.projected) : null);
 import { isShown, inPanel, isFolded, spendOnBar, effectivePrefs } from "./prefs.js";
 import { PROVIDERS } from "../providers/index.js";
 
@@ -31,6 +34,7 @@ export function segmentView(w, now, showResetTime = false) {
     level: lv,
     fill: fillOf(w.percent),
     tick: pace(w, now)?.elapsed ?? null,
+    projected: projectedFill(pace(w, now)),
     expired: false,
   };
 }
@@ -39,9 +43,15 @@ const capitalized = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const VERDICT = { "on pace": "you're on pace", ahead: "you're using it up too fast", under: "you have room to spare" };
 
+function projectionHint(p) {
+  if (p.projected == null) return "";
+  if (p.fullInSec != null) return `\nDarker bar: at this rate it runs out in ${timeLeft(p.fullInSec)}, before the reset.`;
+  return `\nDarker bar: at this rate you'll reach about ${Math.round(p.projected)}% by the reset.`;
+}
+
 function tickHint(percent, p) {
   if (!p) return null;
-  return `Tick: ${Math.round(p.elapsed * 100)}% of the time has passed.\nYou've used ${percent}%, so ${VERDICT[p.verdict]}.`;
+  return `Tick: ${Math.round(p.elapsed * 100)}% of the time has passed.\nYou've used ${percent}%, so ${VERDICT[p.verdict]}.${projectionHint(p)}`;
 }
 
 function cardRow(w, now) {
@@ -56,6 +66,7 @@ function cardRow(w, now) {
     level: level(w.percent),
     fill: fillOf(w.percent),
     tick: p?.elapsed ?? null,
+    projected: projectedFill(p),
     hint: tickHint(w.percent, p),
     left: w.resetsAt != null ? timeLeft(w.resetsAt - now) : "",
     detail: "",

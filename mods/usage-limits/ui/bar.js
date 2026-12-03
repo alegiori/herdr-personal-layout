@@ -22,7 +22,7 @@ function groupIcon(g, t) {
 function segment(s, density, t) {
   return h_flex().gap(5).items_center().flex_none()
     .when(density < DENSITY.NO_LABELS, (e) => e.child(label(s.short, t)))
-    .when(density === DENSITY.FULL, (e) => e.child(usageBar(BAR_W, s.fill, s.tick, levelColor(s.level, t), t)))
+    .when(density === DENSITY.FULL, (e) => e.child(usageBar(BAR_W, s.fill, s.tick, levelColor(s.level, t), t, s.projected)))
     .child(div().whitespace_nowrap().text_color(limitNumberColor(s.level, s.text, t)).child(density === DENSITY.BRIEF ? s.brief : s.text));
 }
 

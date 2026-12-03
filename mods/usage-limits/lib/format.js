@@ -31,10 +31,19 @@ function verdict(percent, clock) {
   return "on pace";
 }
 
+// Too early in a window, a few minutes of use would project wildly.
+const MIN_ELAPSED_FOR_PROJECTION = 0.05;
+
+// `projected`: the percent at reset if use keeps its rate so far; `fullInSec`: when it would
+// reach 100%, if before the reset. Both null too early in the window.
 export function pace(w, now) {
   if (w.resetsAt == null || !w.durationSec) return null;
   const elapsed = Math.min(1, Math.max(0, 1 - (w.resetsAt - now) / w.durationSec));
-  return { elapsed, verdict: verdict(w.percent, elapsed * 100) };
+  const canProject = elapsed >= MIN_ELAPSED_FOR_PROJECTION && w.percent > 0;
+  const projected = canProject ? w.percent / elapsed : null;
+  const ratePerSec = canProject ? w.percent / (elapsed * w.durationSec) : 0;
+  const fullInSec = canProject && projected > 100 ? (100 - w.percent) / ratePerSec : null;
+  return { elapsed, verdict: verdict(w.percent, elapsed * 100), projected, fullInSec };
 }
 
 export function ago(epoch, now) {

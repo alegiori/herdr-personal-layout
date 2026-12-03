@@ -14,7 +14,7 @@ function cardRow(r, providerId, t) {
     .child(h_flex().id(`ul-row-${providerId}-${r.id}`).gap(8).items_center()
       .when(r.hint != null, (e) => e.tooltip(r.hint))
       .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(r.long))
-      .child(usageBar(PANEL_BAR_W, r.fill, r.tick, levelColor(r.level, t), t))
+      .child(usageBar(PANEL_BAR_W, r.fill, r.tick, levelColor(r.level, t), t, r.projected))
       .child(numberCell(PERCENT_COLUMN_W, r.percent).text_color(limitNumberColor(r.level, r.percent, t)))
       .child(numberCell(LEFT_COLUMN_W, r.left).text_size(11).text_color(t.dim)))
     .when(r.detail !== "", (e) => e.child(div().text_size(11).text_color(t.dim).truncate().child(r.detail)));
@@ -53,7 +53,7 @@ function header(g, arrows, panel) {
 function foldedNumbers(g, s, t) {
   const opacity = g.dim ? DIMMED : 1;
   return h_flex().gap(8).items_center().flex_none()
-    .when(!g.failed, (e) => e.child(div().opacity(opacity).child(usageBar(FOLDED_BAR_W, s.fill, s.tick, levelColor(s.level, t), t))))
+    .when(!g.failed, (e) => e.child(div().opacity(opacity).child(usageBar(FOLDED_BAR_W, s.fill, s.tick, levelColor(s.level, t), t, s.projected))))
     .child(numberCell(PERCENT_COLUMN_W, s.percent).opacity(opacity).text_color(limitNumberColor(s.level, s.percent, t)))
     .child(numberCell(LEFT_COLUMN_W, s.left).opacity(opacity).text_size(11).text_color(t.dim));
 }

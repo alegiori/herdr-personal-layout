@@ -20,8 +20,8 @@ A dark, "ocean" themed Herdr window for working on many repos with coding agents
 ## Built from
 
 - Layout: `layouts/Personal.json`, cloned from Herdr's `main` layout (0.1.18). Theme: `themes/ocean.json`.
-- Mods, all in `mods/`: `back-and-forward` (PostHog, MIT), `better-files`, `better-sidebar`, `better-tabs`, `linear-issues`, `hurbie-repos`, `quick-notes`, `spotify-mpris` (Jeff Arese, MIT), `teams-chats`, `usage-limits`, `workspace-status-left` (a clone of Herdr's `workspace-status`).
-- Shipped Herdr mods used and not included: `workspace-chrome`.
+- Mods, all in `mods/`: `back-and-forward` (PostHog, MIT), `better-files`, `better-sidebar`, `better-tabs`, `linear-issues`, `hurbie-repos`, `quick-notes`, `spotify-mpris` (Jeff Arese, MIT), `teams-chats`, `usage-limits`.
+- Shipped Herdr mods used and not included: `workspace-chrome`, `workspace-status`, `pane`.
 
 ## Watch out
 
