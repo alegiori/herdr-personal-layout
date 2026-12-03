@@ -6,7 +6,68 @@ import { linearQuery } from "../linear/graphql.js";
 const DESCRIPTION_MUTATION =
   "mutation($id:String!,$d:String!){issueUpdate(id:$id,input:{description:$d}){success issue{id description}}}";
 
+const ROW_UPDATE_MUTATION =
+  "mutation($id:String!,$input:IssueUpdateInput!){issueUpdate(id:$id,input:$input){success issue{id state{id name type color} priority priorityLabel}}}";
+
+const PROJECT_UPDATE_MUTATION =
+  "mutation($id:String!,$input:ProjectUpdateInput!){projectUpdate(id:$id,input:$input){success project{id state status{id name type color} priority priorityLabel lead{id name displayName} members{nodes{id name displayName}}}}}";
+
 export const changeMethods = {
+  // A project's status, priority, lead or members, from its Overview. The answer is merged
+  // into the open page and the Projects list.
+  updateProject(project, input, label, cx) {
+    if (this.mutating) return;
+    this.mutating = true;
+    this.error = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const data = await linearQuery(PROJECT_UPDATE_MUTATION, { id: project.id, input });
+        if (!data?.projectUpdate?.success) throw new Error(`Linear did not save the ${label.toLowerCase()}.`);
+        const updated = data.projectUpdate.project;
+        const detail = this.projectDetails?.get(project.name);
+        if (detail?.data) detail.data = { ...detail.data, ...updated };
+        const meta = this.projectMeta?.get(project.name);
+        if (meta) this.projectMeta.set(project.name, { ...meta, ...updated });
+        this.notice = `${label} saved to Linear.`;
+      } catch (e) {
+        this.error = e.message;
+      } finally {
+        this.mutating = false;
+        cx.notify();
+      }
+    });
+  },
+
+  // State or priority from a list row, for any issue shown. The answer is merged into
+  // every list holding it, so each view shows the change at once.
+  updateRow(issue, input, label, cx) {
+    if (this.mutating) return;
+    this.mutating = true;
+    this.error = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const data = await linearQuery(ROW_UPDATE_MUTATION, { id: issue.id, input });
+        if (!data?.issueUpdate?.success) throw new Error(`Linear did not save the ${label.toLowerCase()}.`);
+        const updated = data.issueUpdate.issue;
+        const merge = (list) => list.map((i) => (i.id === issue.id ? { ...i, ...updated } : i));
+        this.items = merge(this.items);
+        this.branchIssues = merge(this.branchIssues);
+        for (const entry of Object.values(this.cache)) entry.items = merge(entry.items);
+        for (const detail of this.projectDetails?.values() ?? []) if (detail.issues) detail.issues = merge(detail.issues);
+        if (this.favorites) this.favorites.issues = merge(this.favorites.issues);
+        if (this.issue?.id === issue.id) this.issue = { ...this.issue, ...updated };
+        this.notice = `${label} saved to Linear.`;
+      } catch (e) {
+        this.error = e.message;
+      } finally {
+        this.mutating = false;
+        cx.notify();
+      }
+    });
+  },
+
   startDescriptionEdit(cx) {
     if (!this.issue || this.mutating) return;
     this.descriptionEditor ??= TextareaState.new({ placeholder: "Describe the issue…", rows: 12 });

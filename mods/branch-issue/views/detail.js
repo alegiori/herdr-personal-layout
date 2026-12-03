@@ -2,24 +2,30 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme } from "herdr";
-import { issueStats, linkedPRs, person, workflowOrder } from "../linear/model.js";
+import { activityEvents, commentThreads, issueStats, linkedPRs, person, timeAgo, workflowOrder } from "../linear/model.js";
 import { agentName } from "../actions/agents.js";
 import {
   TEXT,
   codeFont,
   halfTone,
+  Avatar,
+  Chip,
   GroupHeader,
   Icon,
   IconButton,
   Markdown,
   MenuButton,
   Message,
+  PanelHeader,
+  PriorityIcon,
+  ProjectIcon,
   Row,
   Stat,
   StateDot,
-  SubTab,
+  StateIcon,
   Button,
   TextBox,
+  Title,
 } from "./ui.js";
 
 const PRIORITIES = [
@@ -32,25 +38,83 @@ const PRIORITIES = [
 const AGENT_COLORS = { working: "working", blocked: "blocked", done: "done" };
 
 export const detailMethods = {
+  // One page, as Linear's mobile app: title, properties, description, sub-issues, then Activity.
   renderDetail(root) {
     const issue = this.issue;
-    root.child(this.listHeader());
+    root.child(this.detailHeader(issue));
     this.messages(root);
-    root.child(this.about(issue));
-    root.child(this.sectionTabs(issue));
     const body = v_flex()
-      .id(`issue-detail-${issue.id}-${this.section}`)
+      .id(`issue-detail-${issue.id}`)
       .flex_1()
       .min_w(0)
       .min_h(0)
-      .overflow_y_scrollbar()
-      .p(6);
-    if (this.section === "comments") this.commentsView(body, issue);
-    else this.overview(body, issue);
+      .overflow_y_scrollbar();
+    body.child(this.about(issue));
+    this.overview(body, issue);
+    this.subIssues(body, issue);
+    this.activity(body, issue);
     root.child(body);
     // A handoff from Actions. Docked below the scroll area: gpui-kit can only scroll a virtual list from code.
     if (this.composer && !this.composer.entry) root.child(this.dockedComposer());
+    else root.child(this.commentDock());
     return root;
+  },
+
+  // The breadcrumb: back, the project, then the issue itself.
+  detailHeader(issue) {
+    const t = theme();
+    const project = issue.project?.name;
+    return PanelHeader()
+      .gap(6)
+      .when(this.showsBack(issue.identifier), (el) => el.child(this.backButton().ml(-6)))
+      .when(Boolean(project), (el) =>
+        el
+          .child(
+            h_flex()
+              .id("issue-crumb-project")
+              .flex_shrink(1)
+              .min_w(0)
+              .max_w(140)
+              .gap(6)
+              .items_center()
+              .cursor_pointer()
+              .hover((s) => s.text_color(t.foreground))
+              .text_color(t.muted)
+              .text_size(TEXT.small)
+              .tooltip("Open project")
+              .on_click((_e, cx) => this.openProjectPage(project, cx))
+              .child(ProjectIcon(this.projectLook(project), 15))
+              .child(div().min_w(0).truncate().child(project)),
+          )
+          .child(div().flex_none().text_color(t.dim).child("›")),
+      )
+      .child(
+        div()
+          .flex_1()
+          .min_w(0)
+          .truncate()
+          .text_size(TEXT.small)
+          .text_color(t.foreground)
+          .child(`${issue.identifier} ${issue.title}`),
+      )
+      .child(this.refreshButton());
+  },
+
+  // The project page, from the breadcrumb or the project pill.
+  openProjectPage(name, cx) {
+    if (this.mutating) return;
+    this.backToList(cx);
+    this.view = "projects";
+    localStorage.setItem("view", "projects");
+    this.openProject = name;
+    this.projectTab = "overview";
+    this.loadProjectDetail(name, cx);
+    cx.notify();
+  },
+
+  // What's known of a project's look (colour, icon), from wherever it was read.
+  projectLook(name) {
+    return this.projectDetails?.get(name)?.data ?? this.projectMeta?.get(name) ?? this.favorites?.projects?.find((p) => p.name === name) ?? { name };
   },
 
   backButton() {
@@ -66,30 +130,6 @@ export const detailMethods = {
   // A branch's only issue has no list to go back to.
   showsBack(identifier) {
     return this.soleBranchIssue()?.identifier !== identifier;
-  },
-
-  sectionTabs(issue) {
-    const t = theme();
-    const tab = (id, label, count) =>
-      SubTab({
-        id: `issue-${id}`,
-        label,
-        count,
-        active: this.section === id,
-        onClick: (cx) => this.selectSection(id, cx),
-      });
-    return h_flex()
-      .id("issue-detail-tabs")
-      .flex_none()
-      .px(14)
-      .pt(8)
-      .gap(16)
-      .items_center()
-      .border_b(1)
-      .border_color(t.border)
-      .role("tab_list")
-      .child(tab("overview", "Overview"))
-      .child(tab("comments", "Comments", (issue.comments ?? []).length));
   },
 
   // Starting work, handing it on and undoing a link: what's done to the issue itself.
@@ -125,41 +165,49 @@ export const detailMethods = {
     });
   },
 
-  // Fixed above the tabs: the number and title, then the properties as pills in one rounded box.
+  // Quick actions on the right, then the title and the properties as pills.
   about(issue) {
     const t = theme();
+    const copy = (id, icon, label, text, said) =>
+      IconButton({
+        id,
+        icon,
+        label,
+        onClick: (cx) => {
+          cx.write_to_clipboard(text);
+          this.notice = said;
+          cx.notify();
+        },
+      });
     return v_flex()
       .id("issue-about")
       .flex_none()
-      .px(14)
-      .pt(10)
-      .pb(8)
-      .gap(6)
+      .px(16)
+      .pt(8)
+      .pb(4)
+      .gap(10)
       .child(
         h_flex()
-          .gap(6)
-          .min_w(0)
+          .gap(2)
+          .justify_end()
           .items_center()
-          .when(this.showsBack(issue.identifier), (el) => el.child(this.backButton().ml(-6)))
-          .child(div().flex_1().min_w(0).text_size(15).text_color(t.dim).child(issue.identifier))
+          .child(copy("issue-copy-link", "link", "Copy link", issue.url, "Link copied."))
+          .child(copy("issue-copy-id", "copy", "Copy ID", issue.identifier, `${issue.identifier} copied.`))
+          .when(Boolean(issue.branchName), (el) =>
+            el.child(copy("issue-copy-branch", "checkout", "Copy branch name", issue.branchName, "Branch name copied.")),
+          )
           .child(
             IconButton({
               id: "issue-open-linear",
               icon: "external",
               label: "Open in Linear",
               onClick: (cx) => cx.open_url(issue.url),
-            }).mr(-6),
-          ),
+            }),
+          )
+          .child(div().w(4))
+          .child(this.actionsMenu(issue)),
       )
-      .child(
-        div()
-          .min_w(0)
-          .text_size(22)
-          .font_semibold()
-          .text_color(t.foreground)
-          .whitespace_normal()
-          .child(issue.title),
-      )
+      .child(Title(issue.title, 22).text_color(t.foreground))
       .child(this.propertyBox(issue));
   },
 
@@ -188,155 +236,127 @@ export const detailMethods = {
     return box.child(line);
   },
 
-  // State, priority and assignee as pills, each writing on choice; then team and project.
-  // The round "+" opens the actions menu.
+  // State, priority and assignee as pills, each writing on choice; then project,
+  // milestone, labels and related issues.
   propertyBox(issue) {
     const t = theme();
+    const extras = this.issueExtras?.get(issue.id);
     const pick = (options) => this.chooser({ pill: true, width: 200, ...options });
     const states = workflowOrder(issue.team?.states ?? []).map((s) => ({
       id: s.id,
       label: s.name,
+      icon: StateIcon(s, 14),
     }));
     const members = [
-      ...(this.me ? [{ id: this.me.id, label: "Me" }] : []),
-      { id: "none", label: "Unassigned" },
+      ...(this.me ? [{ id: this.me.id, label: "Me", icon: Avatar(person(this.me), 16) }] : []),
+      { id: "none", label: "Unassigned", icon: Icon("user", 14).text_color(t.dim) },
       ...(issue.team?.members ?? [])
         .filter((m) => m.active !== false && m.id !== this.me?.id)
-        .map((m) => ({ id: m.id, label: person(m) })),
+        .map((m) => ({ id: m.id, label: person(m), icon: Avatar(person(m), 16) })),
     ];
-    const priorityColor = { 1: t.ansi1, 2: t.ansi3 }[issue.priority];
     const name = person(issue.assignee);
-    const initials = name
-      .split(/\s+/)
-      .map((w) => w[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase();
-    const avatar = div()
-      .size(18)
-      .flex_none()
-      .flex()
+    const labels = (issue.labels?.nodes ?? issue.labels ?? []).map((l) => l.name);
+    const related = [
+      ...(extras?.relations?.nodes ?? []).map((r) => ({ issue: r.relatedIssue, kind: r.type === "blocks" ? "Blocking" : r.type })),
+      ...(extras?.inverseRelations?.nodes ?? []).map((r) => ({ issue: r.issue, kind: r.type === "blocks" ? "Blocked by" : r.type })),
+    ].filter((r) => r.issue);
+    return h_flex()
+      .id("issue-properties")
+      .gap(6)
+      .flex_wrap()
       .items_center()
-      .justify_center()
-      .rounded(9)
-      .bg(t.ansi2)
-      .text_size(8)
-      .font_semibold()
-      .text_color(t.accent_foreground)
-      .child(initials || "?");
-    const plain = (id, lead, label, dim) =>
-      h_flex()
-        .id(id)
-        .h(30)
-        .px(11)
-        .gap(5)
-        .flex_none()
-        .items_center()
-        .rounded(15)
-        .bg(t.hover)
-        .text_size(TEXT.small)
-        .font_medium()
-        .text_color(dim ? t.dim : t.foreground)
-        .child(lead)
-        .child(div().truncate().child(label));
-    const plus = h_flex()
-      .id("issue-actions-trigger")
-      .size(30)
-      .flex_none()
-      .items_center()
-      .justify_center()
-      .rounded(15)
-      .bg(t.hover)
-      .text_size(16)
-      .text_color(t.muted)
-      .cursor_pointer()
-      .accessibility_label("Actions for this issue")
-      .tooltip("Actions")
-      .child("+");
-    return v_flex()
-      .id("issue-stats")
-      .px(10)
-      .py(10)
-      .gap(8)
-      .rounded(14)
-      .bg(halfTone(t.raised))
       .child(
-        h_flex()
-          .gap(8)
-          .items_start()
-          .child(
-            h_flex()
-              .flex_1()
-              .min_w(0)
-              .gap(8)
-              .flex_wrap()
-              .items_center()
-              .child(
-                pick({
-                  id: "issue-state-pick",
-                  lead: StateDot(issue.state?.color, 12),
-                  label: issue.state?.name ?? "None",
-                  accessibilityLabel: "State",
-                  anchor: "top_left",
-                  choices: states,
-                  value: issue.state?.id,
-                  triggerFocus: this.statePick,
-                  onChoose: (stateId, cx) => this.update({ stateId }, "State", cx),
-                }),
-              )
-              .child(
-                pick({
-                  id: "issue-priority-pick",
-                  icon: "priority",
-                  label: issue.priorityLabel || "No priority",
-                  accessibilityLabel: "Priority",
-                  anchor: "top_left",
-                  color: priorityColor,
-                  choices: PRIORITIES,
-                  value: issue.priority,
-                  triggerFocus: this.priorityPick,
-                  onChoose: (priority, cx) => this.update({ priority }, "Priority", cx),
-                }),
-              )
-              .child(
-                pick({
-                  id: "issue-assignee-pick",
-                  lead: name ? avatar : undefined,
-                  icon: "user",
-                  label: name || "Unassigned",
-                  accessibilityLabel: "Assignee",
-                  anchor: "top_left",
-                  choices: members,
-                  value: issue.assignee?.id ?? "none",
-                  triggerFocus: this.assigneePick,
-                  onChoose: (id, cx) =>
-                    this.update(
-                      id === "none" ? { unassign: true } : { assignee: id },
-                      "Assignee",
-                      cx,
-                    ),
-                }),
-              )
-              .when(Boolean(issue.team?.name), (el) =>
-                el.child(
-                  plain(
-                    "issue-team",
-                    div().size(10).flex_none().rounded(5).bg(t.accent),
-                    issue.team.name,
-                    false,
-                  ),
-                ),
-              )
-              .child(
-                plain(
-                  "issue-project",
-                  Icon("issue", 13).text_color(t.dim),
-                  issue.project?.name ?? "Project",
-                  !issue.project,
-                ),
-              ),
-          )
-          .child(this.actionsMenu(issue, plus)),
+        pick({
+          id: "issue-state-pick",
+          lead: StateIcon(issue.state, 14),
+          label: issue.state?.name ?? "None",
+          accessibilityLabel: "State",
+          anchor: "top_left",
+          choices: states,
+          value: issue.state?.id,
+          triggerFocus: this.statePick,
+          onChoose: (stateId, cx) => this.update({ stateId }, "State", cx),
+        }),
+      )
+      .child(
+        pick({
+          id: "issue-priority-pick",
+          lead: PriorityIcon(issue.priority, 14),
+          label: issue.priorityLabel || "No priority",
+          accessibilityLabel: "Priority",
+          anchor: "top_left",
+          choices: PRIORITIES.map((p) => ({ ...p, icon: PriorityIcon(p.id, 14) })),
+          value: issue.priority,
+          triggerFocus: this.priorityPick,
+          onChoose: (priority, cx) => this.update({ priority }, "Priority", cx),
+        }),
+      )
+      .child(
+        pick({
+          id: "issue-assignee-pick",
+          lead: name ? Avatar(name, 16) : undefined,
+          icon: "user",
+          label: name || "Assignee",
+          accessibilityLabel: "Assignee",
+          anchor: "top_left",
+          choices: members,
+          value: issue.assignee?.id ?? "none",
+          triggerFocus: this.assigneePick,
+          onChoose: (id, cx) =>
+            this.update(id === "none" ? { unassign: true } : { assignee: id }, "Assignee", cx),
+        }),
+      )
+      .child(
+        Chip({
+          id: "issue-project",
+          lead: issue.project
+            ? ProjectIcon(this.projectLook(issue.project.name), 14)
+            : Icon("issue", 13).text_color(t.dim),
+          label: issue.project?.name ?? "Project",
+          dim: !issue.project,
+          tooltip: issue.project ? "Open project" : "No project",
+          onClick: issue.project ? (cx) => this.openProjectPage(issue.project.name, cx) : null,
+        }),
+      )
+      .when(Boolean(extras?.projectMilestone), (el) =>
+        el.child(
+          Chip({
+            id: "issue-milestone",
+            lead: Icon("milestone", 13).text_color(t.muted),
+            label: extras.projectMilestone.name,
+            tooltip: "Milestone",
+          }),
+        ),
+      )
+      .child(
+        Chip({
+          id: "issue-labels",
+          lead: Icon("label", 13).text_color(t.dim),
+          label: labels.length ? labels.join(", ") : "Labels",
+          dim: !labels.length,
+          tooltip: "Labels",
+        }),
+      )
+      .when(related.length > 0, (el) =>
+        el.child(
+          this.chooser({
+            id: "issue-related",
+            accessibilityLabel: "Related issues",
+            anchor: "top_left",
+            width: 260,
+            trigger: Chip({
+              id: "issue-related-trigger",
+              lead: Icon("related", 13).text_color(t.muted),
+              label: `${related.length} related`,
+            }),
+            choices: related.map((r) => ({
+              id: r.issue.identifier,
+              label: `${r.issue.identifier} ${r.issue.title}`,
+              detail: r.kind,
+            })),
+            onChoose: (identifier, cx) => this.openRelated({ identifier }, cx),
+          }),
+        ),
       );
   },
 
@@ -362,8 +382,8 @@ export const detailMethods = {
     if (this.editingDescription === issue.id) {
       body.child(
         v_flex()
-          .px(8)
-          .pt(6)
+          .px(16)
+          .pt(12)
           .pb(10)
           .gap(8)
           .child(TextBox({ id: "issue-description-editor", state: this.descriptionEditor, label: "Description", height: 280 }))
@@ -380,34 +400,171 @@ export const detailMethods = {
     const t = theme();
     body.child(
       v_flex()
-        .px(8)
-        .pt(2)
-        .pb(10)
+        .px(16)
+        .pt(14)
+        .pb(6)
         .min_w(0)
-        .gap(4)
+        .gap(10)
+        .child(
+          issue.description
+            ? Markdown(`issue-description-${issue.id}`, issue.description, 14.5)
+            : div().text_size(14.5).text_color(t.dim).child("Add description…"),
+        )
         .child(
           h_flex()
-            .justify_end()
+            .ml(-6)
             .child(
-              h_flex()
-                .id("issue-description-edit")
-                .h(22)
-                .px(8)
-                .items_center()
-                .rounded(6)
-                .text_size(TEXT.caption)
-                .text_color(t.dim)
-                .cursor_pointer()
-                .hover((s) => s.bg(t.hover).text_color(t.foreground))
-                .accessibility_label("Edit description")
-                .on_click((_e, cx) => this.startDescriptionEdit(cx))
-                .child("Edit"),
+              IconButton({
+                id: "issue-description-edit",
+                icon: "pencil",
+                label: "Edit description",
+                onClick: (cx) => this.startDescriptionEdit(cx),
+              }),
+            ),
+        ),
+    );
+  },
+
+  // Sub-issues as rows: state, title, number. Each opens its issue.
+  subIssues(body, issue) {
+    const t = theme();
+    const children = issue.children ?? [];
+    if (!children.length) return;
+    const done = children.filter((c) => ["completed", "canceled"].includes(c.state?.type)).length;
+    body.child(
+      v_flex()
+        .id("issue-sub-issues")
+        .px(10)
+        .pb(8)
+        .child(
+          h_flex()
+            .h(28)
+            .px(6)
+            .gap(8)
+            .items_center()
+            .text_size(TEXT.small)
+            .text_color(t.muted)
+            .child(div().font_medium().child("Sub-issues"))
+            .child(div().text_color(t.dim).child(`${done}/${children.length}`)),
+        )
+        .children(
+          children.map((child) =>
+            Row({ id: `issue-child-${child.id}`, onClick: (cx) => this.openRelated(child, cx) })
+              .h(32)
+              .gap(8)
+              .child(StateIcon(child.state, 14))
+              .child(div().flex_1().min_w(0).truncate().child(child.title))
+              .child(div().flex_none().text_size(TEXT.caption).text_color(t.dim).child(child.identifier)),
+          ),
+        ),
+    );
+  },
+
+  // History and comments on one line of time, oldest first, as Linear's Activity.
+  activity(body, issue) {
+    const t = theme();
+    const events = activityEvents(issue, this.issueExtras?.get(issue.id)).map((e) => ({ ...e, type: "event" }));
+    const threads = commentThreads(issue).map((thread) => ({ type: "thread", at: thread[0].createdAt, thread }));
+    const entries = [...events, ...threads].sort((a, b) => new Date(a.at) - new Date(b.at));
+    const ICONS = {
+      title: () => Icon("pencil", 13).text_color(t.dim),
+      blocked: () => Icon("blocked", 14).text_color(t.ansi1),
+      unblocked: () => Icon("blocked", 14).text_color(t.dim),
+      other: () => div().size(6).rounded(3).bg(t.dim),
+    };
+    const line = (e) =>
+      h_flex()
+        .id(`issue-activity-${e.id}`)
+        .gap(10)
+        .items_start()
+        .child(
+          div()
+            .w(18)
+            .h(18)
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+              e.kind === "created" ? Avatar(e.actor, 16) : e.kind === "state" ? StateIcon(e.state, 14) : ICONS[e.kind](),
             ),
         )
         .child(
-          Markdown(`issue-description-${issue.id}`, issue.description || "No description.", 14.5),
-        ),
+          div()
+            .flex_1()
+            .min_w(0)
+            .pt(1)
+            .text_size(TEXT.small)
+            .text_color(t.muted)
+            .whitespace_normal()
+            .child(`${e.actor ? `${e.actor} ` : ""}${e.text} · ${timeAgo(e.at)}`),
+        );
+    const card = ({ thread }) => {
+      const [root] = thread;
+      const block = v_flex()
+        .id(`comment-${root.id}`)
+        .flex_none()
+        .min_w(0)
+        .p(10)
+        .gap(10)
+        .rounded(10)
+        .border_1()
+        .border_color(t.border)
+        .bg(halfTone(t.raised))
+        .children(thread.map((c, n) => this.commentBlock(c, n > 0, t)))
+        .child(this.threadActions(root, thread));
+      if (this.composer?.entry === root.id) block.child(this.composerView());
+      return block;
+    };
+    body.child(
+      v_flex()
+        .id("issue-activity")
+        .mt(8)
+        .px(16)
+        .pt(14)
+        .pb(16)
+        .gap(14)
+        .border_t(1)
+        .border_color(t.border)
+        .child(
+          h_flex()
+            .items_center()
+            .child(div().flex_1().text_size(15).font_semibold().child("Activity"))
+            .when(Boolean(this.me), (el) => el.child(Avatar(person(this.me), 20))),
+        )
+        .children(entries.map((e) => (e.type === "thread" ? card(e) : line(e)))),
     );
+  },
+
+  // Always under the page, so a comment takes no scrolling.
+  commentDock() {
+    const t = theme();
+    const posting = this.mutating && !this.composer;
+    const writing = Boolean(this.newComment.value().trim());
+    return v_flex()
+      .id("issue-new-comment")
+      .flex_none()
+      .px(10)
+      .py(10)
+      .gap(8)
+      .border_t(1)
+      .border_color(t.border)
+      .child(TextBox({ id: "issue-comment-input", state: this.newComment, label: "New comment", height: writing ? 88 : 38 }))
+      .when(writing, (el) =>
+        el.child(
+          h_flex()
+            .justify_end()
+            .child(
+              Button({
+                id: "issue-add-comment",
+                label: posting ? "Sending…" : "Comment",
+                primary: true,
+                disabled: this.mutating,
+                onClick: (cx) => this.postComment(cx),
+              }),
+            ),
+        ),
+      );
   },
 
   openRelated(related, cx) {

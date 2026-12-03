@@ -6,7 +6,7 @@
 //   actions/changes.js    state, priority, assignee and comments
 //   actions/agents.js     who is on an issue, and handing work to them
 //   actions/menus.js      the popup menus
-//   views/list.js, detail.js, comments.js   the drawing
+//   views/list.js, detail.js, comments.js, display.js   the drawing
 // linear/model.js says what Linear's answers mean; views/ui.js holds every look.
 // Git runs on the checkout's machine. Linear requests go through a local helper that
 // reads LINEAR_API_KEY; the mod never sees the key.
@@ -23,6 +23,7 @@ import { menuMethods } from "./actions/menus.js";
 import { listMethods } from "./views/list.js";
 import { detailMethods } from "./views/detail.js";
 import { commentMethods } from "./views/comments.js";
+import { displayMethods } from "./views/display.js";
 import { keyProblem, panelShown } from "./linear/model.js";
 import { Busy, Panel } from "./views/ui.js";
 import { readGitHubIssues } from "./github/reads.js";
@@ -100,7 +101,7 @@ class LinearIssues extends View {
       cx.notify();
     });
     // Its own state, so a new comment stays put while a reply or handoff is being written.
-    this.newComment = TextareaState.new({ placeholder: "Write a comment…", rows: 4 });
+    this.newComment = TextareaState.new({ placeholder: "Leave a comment…", rows: 4 });
     this.newComment.on("change", (_e, cx) => {
       if (this.commentKey) localStorage.setItem(this.commentKey, this.newComment.value());
       cx.notify();
@@ -262,6 +263,7 @@ Object.assign(
   listMethods,
   detailMethods,
   commentMethods,
+  displayMethods,
 );
 
 export default LinearIssues;

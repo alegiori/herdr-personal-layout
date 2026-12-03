@@ -1,7 +1,7 @@
 // The bar: tabs that wrap onto more lines, the + after them, then the toolbar and ⋮.
 import { div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from "herdr";
+import { agents, spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from "herdr";
 import { find } from "../actions/engine.js";
 import { TEXT, Icon, IconButton, DropLine } from "./ui.js";
 
@@ -283,7 +283,21 @@ export const tabBarMethods = {
       group = entry.group;
       toolbar.child(this.actionButton(entry));
     }
-    return toolbar.child(this.moreButton(overflow, t));
+    return toolbar.child(this.moreButton(overflow, t)).child(this.inboxButton(t));
+  },
+
+  // The agent inbox: icon only, right of the ⋮.
+  inboxButton(t) {
+    // Red dot on the top right while an agent is blocked or done, as the inbox lists them.
+    const pending = agents().some((a) => a.status === "blocked" || a.status === "done");
+    const bell = div()
+      .relative()
+      .size(16)
+      .child(svg("mods/huntaway-inbox/bell.svg").size(16).text_color(t.dim))
+      .when(pending, (el) => el.child(div().absolute().top(0).right(0).size(7).rounded(4).bg("#ef4444")));
+    return this.simple("inbox", bell, "Inbox", () =>
+      run("mod.open", { name: "huntaway-inbox" }),
+    );
   },
 
   // The ⋮: lists hidden actions, and takes a dragged action to hide it.

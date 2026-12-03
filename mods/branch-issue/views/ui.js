@@ -4,6 +4,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover, Input, Textarea, TextView } from "gpui-base";
 import { theme, settings } from "herdr";
+import { EMOJI, LINEAR_ICONS } from "./project-icons.js";
 
 // Plain px: Herdr scales a mod's sizes by zoom itself.
 export const TEXT = { badge: 10, caption: 11, small: 12, tab: 12.8, body: 13 };
@@ -26,6 +27,159 @@ export const codeFont = () => settings().font_family ?? "JetBrains Mono";
 
 export const Icon = (name, size = 14) =>
   svg(`mods/branch-issue/icons/${name}.svg`).size(size).flex_none();
+
+// Linear's state glyphs: dashed for backlog, a ring to start, half full while started.
+const STATE_ICONS = { backlog: "state-backlog", triage: "state-backlog", unstarted: "state-unstarted", started: "state-started", completed: "state-completed", canceled: "state-canceled", duplicate: "state-canceled" };
+export const StateIcon = (state, size = 14) =>
+  Icon(STATE_ICONS[state?.type] ?? "state-unstarted", size).text_color(state?.color ?? theme().dim);
+
+// A project's status: Linear's hexagon, filled in as the project moves on.
+// Yellow while started, blue once completed (Linear's Done colour, as on issues), grey otherwise.
+const COMPLETED_BLUE = "#5e6ad2";
+export function ProjectStateIcon(state, size = 14) {
+  const t = theme();
+  const color = state === "started" ? t.ansi3 : state === "completed" ? COMPLETED_BLUE : t.dim;
+  const name = ["backlog", "planned", "started", "paused", "completed", "canceled"].includes(state) ? state : "planned";
+  return Icon(`project-${name}`, size).text_color(color);
+}
+
+// Three bars lit up to the priority (1 urgent … 4 low), as Linear draws it.
+export function PriorityIcon(priority, size = 14) {
+  const t = theme();
+  if (priority === 1) return Icon("priority-urgent", size).text_color(t.ansi3);
+  if (!priority) return Icon("priority-none", size).text_color(t.dim);
+  const lit = 4 - priority; // high 3, medium 2, low 1
+  const bar = (n, height) =>
+    div().w(size * 0.2).h(height).rounded(1).bg(n <= lit ? t.muted : `${t.dim.slice(0, 7)}66`);
+  return h_flex()
+    .size(size)
+    .flex_none()
+    .gap(size * 0.1)
+    .items_end()
+    .justify_center()
+    .pb(size * 0.12)
+    .child(bar(1, size * 0.35))
+    .child(bar(2, size * 0.58))
+    .child(bar(3, size * 0.8));
+}
+
+export const initials = (name) =>
+  (name ?? "")
+    .split(/[\s._-]+/)
+    .filter(Boolean)
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
+// A person's initials in a round badge.
+export function Avatar(name, size = 18) {
+  const t = theme();
+  return div()
+    .size(size)
+    .flex_none()
+    .flex()
+    .items_center()
+    .justify_center()
+    .rounded(size / 2)
+    .bg(t.ansi2)
+    .text_size(Math.max(7, size * 0.42))
+    .font_semibold()
+    .text_color(t.accent_foreground)
+    .tooltip(name ?? "")
+    .child(initials(name) || "?");
+}
+
+// A project's icon: its emoji, its Linear icon in the project's colour, or else a
+// colour square with its first letter.
+export function ProjectIcon(project, size = 16) {
+  const color = project?.color ?? theme().accent;
+  const emoji = EMOJI[/^:(.+):$/.exec(project?.icon ?? "")?.[1]];
+  if (emoji) return div().size(size).flex_none().flex().items_center().justify_center().text_size(size * 0.85).child(emoji);
+  const named = LINEAR_ICONS[project?.icon];
+  if (named) return svg(`mods/branch-issue/icons/linear/${named}.svg`).size(size).flex_none().text_color(color);
+  return div()
+    .size(size)
+    .flex_none()
+    .flex()
+    .items_center()
+    .justify_center()
+    .rounded(size / 4)
+    .bg(`${color.slice(0, 7)}33`)
+    .text_size(size * 0.55)
+    .font_semibold()
+    .text_color(color)
+    .child((project?.name ?? "?")[0].toUpperCase());
+}
+
+// A bordered property pill, as on Linear's issue and project pages.
+export function Chip({ id, lead, label, tooltip, dim = false, onClick }) {
+  const t = theme();
+  return h_flex()
+    .id(id)
+    .h(28)
+    .flex_none()
+    .px(9)
+    .gap(6)
+    .items_center()
+    .rounded(8)
+    .border_1()
+    .border_color(t.border)
+    .text_size(TEXT.small)
+    .font_medium()
+    .text_color(dim ? t.dim : t.foreground)
+    .when(Boolean(tooltip), (el) => el.tooltip(tooltip))
+    .when(Boolean(onClick), (el) =>
+      el
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hover))
+        .on_click((_e, cx) => onClick(cx)),
+    )
+    .when(Boolean(lead), (el) => el.child(lead))
+    .when(Boolean(label), (el) => el.child(div().max_w(180).truncate().child(label)));
+}
+
+// A small count badge on an issue row: blocked, blocking or sub-issues done.
+export function RowBadge({ icon, color, label, tooltip }) {
+  const t = theme();
+  return h_flex()
+    .h(20)
+    .flex_none()
+    .px(6)
+    .gap(4)
+    .items_center()
+    .rounded(10)
+    .border_1()
+    .border_color(t.border)
+    .text_size(TEXT.caption)
+    .text_color(t.muted)
+    .tooltip(tooltip)
+    .when(Boolean(icon), (el) => el.child(Icon(icon, 11).text_color(color ?? t.dim)))
+    .child(label);
+}
+
+// A round tab, as Linear's project tabs.
+export function PillTab({ id, label, active, onClick }) {
+  const t = theme();
+  return div()
+    .id(id)
+    .h(28)
+    .flex_none()
+    .px(12)
+    .flex()
+    .items_center()
+    .rounded(14)
+    .bg(active ? t.raised : t.background)
+    .text_size(TEXT.small)
+    .font_medium()
+    .text_color(active ? t.foreground : t.muted)
+    .cursor_pointer()
+    .hover((s) => s.bg(t.hover).text_color(t.foreground))
+    .role("tab")
+    .aria_selected(Boolean(active))
+    .on_click((_e, cx) => onClick(cx))
+    .child(label);
+}
 
 // A sidebar panel's frame.
 export function Panel({ id }) {
@@ -413,6 +567,9 @@ const NEWLINE_ENTITY = /&#(?:10|13|x0?[aAdD]);|&NewLine;/g;
 // The app's default font has no bold or italic face, so **bold**, *italic* and headings would
 // all draw plain. A family that has them is set on the text.
 const MARKDOWN_FONT = "Liberation Sans";
+// A page title: bold, in the font that has a bold face.
+export const Title = (text, size) =>
+  div().min_w(0).text_size(size).font_family(MARKDOWN_FONT).font_bold().whitespace_normal().child(text);
 export const Markdown = (id, text, size = TEXT.body) =>
   TextView.markdown(id, text.replace(NEWLINE_ENTITY, "<br>"))
     .font_family(MARKDOWN_FONT)
@@ -494,7 +651,8 @@ let wheelRemainder = 0;
 
 // A chooser: a trigger and a popup of `choices`, with arrow keys, Enter and Esc.
 // `quiet` drops the border, for sitting inside a strip.
-// Each choice is {id, label, detail?, disabled?, divided?}. `value` marks the current one.
+// Each choice is {id, label, icon?, detail?, disabled?, divided?}; `icon` is an element before the label.
+// `value` marks the current one.
 export function Select({
   id,
   label,
@@ -526,18 +684,17 @@ export function Select({
     trigger ??
     h_flex()
       .id(`${id}-trigger`)
-      .h(pill ? 30 : quiet ? 24 : small ? 26 : 32)
+      .h(pill ? 28 : quiet ? 24 : small ? 26 : 32)
       .flex_none()
-      .px(pill ? 11 : quiet ? 4 : small ? 8 : 10)
-      .gap(quiet || pill ? 5 : 6)
+      .px(pill ? 9 : quiet ? 4 : small ? 8 : 10)
+      .gap(quiet || pill ? 6 : 6)
       .items_center()
-      .rounded(pill ? 15 : small || quiet ? 6 : 8)
-      .when(pill, (el) => el.bg(t.hover))
-      .when(!quiet && !pill, (el) => el.border_1().border_color(t.border))
+      .rounded(pill || !(small || quiet) ? 8 : 6)
+      .when(!quiet, (el) => el.border_1().border_color(t.border))
       .when(quiet || pill, (el) =>
         el
           .font_medium()
-          .text_color(color ?? t.muted)
+          .text_color(color ?? (pill ? t.foreground : t.muted))
           .tooltip(accessibilityLabel),
       )
       .text_size(TEXT.small)
@@ -568,7 +725,8 @@ export function Select({
     }
   };
   const highlighted = enabled[index]?.id;
-  const options = choices.flatMap((choice) => [
+  // Built only while open: a long list holds a closed menu on every row.
+  const options = (open ? choices : []).flatMap((choice) => [
     ...(choice.divided ? [div().h(1).my(4).flex_none().bg(t.border)] : []),
     v_flex()
       .id(`${id}-option-${choice.id}`)
@@ -590,9 +748,23 @@ export function Select({
           .hover((s) => s.bg(t.hover))
           .on_click((_e, cx) => onChoose(choice, cx)),
       )
-      .child(div().truncate().child(choice.label))
+      .child(
+        h_flex()
+          .gap(8)
+          .items_center()
+          .min_w(0)
+          .when(Boolean(choice.icon), (el) => el.child(choice.icon))
+          .child(div().truncate().child(choice.label)),
+      )
       .when(Boolean(choice.detail), (el) =>
-        el.child(div().truncate().text_size(TEXT.caption).text_color(t.dim).child(choice.detail)),
+        el.child(
+          div()
+            .truncate()
+            .when(Boolean(choice.icon), (el) => el.pl(22))
+            .text_size(TEXT.caption)
+            .text_color(t.dim)
+            .child(choice.detail),
+        ),
       ),
   ]);
   // A long list shows `maxRows` rows and the wheel moves the window, since the popup can't scroll by itself.

@@ -148,19 +148,8 @@ export class Lists {
         h_flex()
           .gap(2)
           .items_center()
-          .child(
-            IconButton({
-              id: "lists-inbox",
-              icon: "bell",
-              label: "Inbox",
-              iconSize: 14,
-              muted: true,
-              // Red dot while any agent is blocked or done, as the inbox lists them.
-              dotColor: agents().some((a) => a.status === "blocked" || a.status === "done") ? "#ef4444" : null,
-              onClick: () => run("mod.open", { name: "huntaway-inbox" }),
-            }),
-          )
-          .child(this.tab === "spaces" ? this.spaces.headerButtons() : this.agents.sortMenu()),
+          .child(this.tab === "spaces" ? this.spaces.sortMenu() : this.agents.sortMenu())
+          .when(this.tab === "spaces", (el) => el.child(this.spaces.newSpaceButton())),
       );
   }
 }

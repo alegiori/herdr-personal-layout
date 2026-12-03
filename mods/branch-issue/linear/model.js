@@ -154,6 +154,35 @@ export function issueStats(issue) {
   ];
 }
 
+const PRIORITY_NAMES = ["No priority", "Urgent", "High", "Medium", "Low"];
+// History's relation codes: "a"/"r" say added or removed, "b" a blocked-by link.
+const relationWords = (type) => {
+  const kind = type.replace(/[ar]/g, "") || "l";
+  return { removed: /r/.test(type) && !type.startsWith("a"), kind: { b: "blocked by", x: "blocking", d: "a duplicate of" }[kind] ?? "related to" };
+};
+
+// The issue's history as Linear's Activity lines, oldest first, without comments.
+// `kind` picks the icon: created, title, state, blocked, unblocked, other.
+export function activityEvents(issue, extras) {
+  const events = [{ id: "created", at: issue.createdAt, kind: "created", actor: person(issue.creator), text: "created" }];
+  for (const h of extras?.history?.nodes ?? []) {
+    const actor = person(h.actor);
+    const add = (kind, text, extra = {}) => events.push({ id: `${h.id}-${events.length}`, at: h.createdAt, kind, actor, text, ...extra });
+    if (h.toState) add("state", `moved from ${h.fromState?.name ?? "none"} to ${h.toState.name}`, { state: h.toState });
+    if (h.toTitle) add("title", `changed title to ${h.toTitle}`);
+    if (h.toAssignee) add("other", `assigned to ${person(h.toAssignee)}`);
+    else if (h.fromAssignee) add("other", `unassigned ${person(h.fromAssignee)}`);
+    if (h.toPriority !== null && h.toPriority !== undefined) add("other", `set priority to ${PRIORITY_NAMES[h.toPriority] ?? h.toPriority}`);
+    for (const l of h.addedLabels ?? []) add("other", `added label ${l.name}`);
+    for (const r of h.relationChanges ?? []) {
+      const { removed, kind } = relationWords(r.type);
+      if (removed) add("unblocked", `This issue is no longer ${kind} ${r.identifier}`, { actor: "" });
+      else add(kind === "blocked by" ? "blocked" : "other", `marked this issue as ${kind} ${r.identifier}`);
+    }
+  }
+  return events.sort((a, b) => new Date(a.at) - new Date(b.at));
+}
+
 export function commentThreads(issue) {
   const comments = issue.comments ?? [];
   return comments
