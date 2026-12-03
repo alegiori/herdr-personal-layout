@@ -1,13 +1,13 @@
 // The sidebar: the folder tree, and the box for a prompt to an agent.
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { openOverlay, shared, theme, window } from "herdr";
+import { agents, openOverlay, run, setShared, shared, theme, window } from "herdr";
 import { openFolderLabel } from "../files/shell.js";
 import { baseName, holdsChange, markKey, TOTAL_ROWS } from "../files/model.js";
 import { viewerEntries } from "../actions/open.js";
 import { editorId, foundEditors, ownFileManager } from "../actions/outside.js";
 import { agentName } from "../actions/agents.js";
-import { TEXT, Badge, Button, Chevron, FileIcon, Icon, markColor, IconButton, Message, Panel, PanelHeader, StatusLetter, TextBox } from "./ui.js";
+import { TEXT, Badge, Button, Chevron, FileIcon, Icon, markColor, IconButton, Message, Panel, PanelHeader, SidebarTabs, StatusLetter, TextBox } from "./ui.js";
 
 const INDENT = 14;
 // Every row has a border, so the marker's doesn't move the text.
@@ -207,10 +207,44 @@ export const treeMethods = {
       );
   },
 
+  // In Better Sidebar: its tab bar, with the folder's name, folder menu and refresh beside it.
+  embeddedHeader(t) {
+    const { stack, back } = this.embedded;
+    const tools = [
+      ...(this.root && !this.on ? [this.folderMenu(t)] : []),
+      IconButton({ id: "files-refresh", icon: "refresh", label: "Refresh", spinning: Boolean(this.loading), onClick: (cx) => this.refresh(cx) }),
+    ];
+    const tabs = SidebarTabs({
+      count: shared("better-sidebar.agent-count") ?? agents().length,
+      tools,
+      onPick: (id, cx) => {
+        setShared("better-sidebar.tab", id);
+        run("layout.select", { stack, child: back });
+        cx.notify();
+      },
+    });
+    const label = folderLabel(this.root);
+    return Panel({ id: "file-browser", plain: true })
+      .child(tabs)
+      .when(Boolean(label), (el) =>
+        el.child(
+          h_flex()
+            .px(14)
+            .pb(2)
+            .gap(6)
+            .items_center()
+            .text_size(TEXT.small)
+            .text_color(t.muted)
+            .child(Icon("folder", 13))
+            .child(div().truncate().child(label)),
+        ),
+      );
+  },
+
   sidebarView() {
     const t = theme();
     const failure = this.error ?? this.treeError ?? shared("file-browser.error");
-    const root = Panel({ id: "file-browser" }).child(
+    const root = this.embedded ? this.embeddedHeader(t) : Panel({ id: "file-browser" }).child(
       PanelHeader()
         .child(
           h_flex()

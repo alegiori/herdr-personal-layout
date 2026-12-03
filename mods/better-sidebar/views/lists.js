@@ -2,31 +2,48 @@
 // each space's tabs and agents under it, and Agents. With `combined: false` in the settings: the
 // two lists one above the other, as two blocks of this mod would draw them.
 import { v_flex, h_flex } from "gpui-base";
-import { agents, focused, theme, setAgentOrder, run } from "herdr";
+import { agents, checking, focused, props, theme, setAgentOrder, run, shared, setShared } from "herdr";
 import { Spaces } from "./spaces.js";
 import { Agents } from "./agents.js";
 import { TEXT, Badge, Rail, IconButton } from "./ui.js";
 
-const TABS = ["spaces", "agents"];
+const TABS = ["spaces", "agents", "files"];
+// The picked tab and the agents count, shared with File Browser's copy of this tab bar.
+const TAB_KEY = "better-sidebar.tab";
+const COUNT_KEY = "better-sidebar.agent-count";
 
 export class Lists {
-  init(props, cx) {
+  init(given, cx) {
     this.spaces = new Spaces();
-    this.spaces.init(props, cx);
+    this.spaces.init(given, cx);
     this.agents = new Agents();
-    this.agents.init(props, cx);
-    const saved = localStorage.getItem("lists.tab");
-    this.tab = TABS.includes(saved) ? saved : "spaces";
+    this.agents.init(given, cx);
+    // files: { stack, block } in the props, the layout stack holding a File Browser.
+    this.files = (props() ?? given ?? {}).files ?? null;
+    const saved = shared(TAB_KEY) ?? localStorage.getItem("lists.tab");
+    this.tab = TABS.includes(saved) && (saved !== "files" || this.files) ? saved : "spaces";
+    if (this.files && !checking()) this.showBlock();
+  }
+
+  // Files shows the layout's File Browser block; the others show this one.
+  showBlock() {
+    const { stack, block } = this.files;
+    run("layout.select", { stack, child: this.tab === "files" ? block : "lists" });
   }
 
   pick(tab, cx) {
     this.tab = tab;
     localStorage.setItem("lists.tab", tab);
+    setShared(TAB_KEY, tab);
+    if (this.files) this.showBlock();
     cx.notify();
   }
 
   render() {
     const t = theme();
+    // File Browser's tab bar may have picked Spaces or Agents.
+    const picked = shared(TAB_KEY);
+    if (TABS.includes(picked) && picked !== "files") this.tab = picked;
     const collapsed = this.spaces.collapsed();
     const root = v_flex()
       .id("better-sidebar-lists")
@@ -51,6 +68,7 @@ export class Lists {
         .child(v_flex().flex_1().min_h(0).child(this.agents.render()));
 
     const view = this.agents.readView();
+    if (this.files && shared(COUNT_KEY) !== view.count) setShared(COUNT_KEY, view.count);
     root.child(this.tabBar(t, view));
     if (this.tab !== "spaces") return root.child(this.agents.render({ view, heading: false }));
 
@@ -142,7 +160,8 @@ export class Lists {
           .flex_1()
           .gap(2)
           .child(tab("spaces", "Spaces", null))
-          .child(tab("agents", "Agents", view.count)),
+          .child(tab("agents", "Agents", view.count))
+          .when(Boolean(this.files), (el) => el.child(tab("files", "Files", null))),
       )
       .child(
         h_flex()

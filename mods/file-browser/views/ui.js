@@ -10,6 +10,7 @@ import { fileIcon, isLight } from "../files/file-icons.js";
 export const TEXT = { badge: 10, caption: 11, small: 12, tab: 12.8, body: 13 };
 // One turn of a spinning icon, the speed of Herdr's own spinner.
 export const SPIN_MS = 900;
+const SIDEBAR_TAB_TEXT = 11.5;
 
 export const codeFont = () => settings().font_family ?? "JetBrains Mono";
 // The terminals' size, so a file reads like the terminal beside it.
@@ -26,20 +27,52 @@ export function FileIcon({ icons, path, dir = false, open = false, color, t, siz
 }
 
 // A sidebar panel's frame.
-export function Panel({ id }) {
+// plain: no card of its own, on the sidebar's colour.
+export function Panel({ id, plain = false }) {
   const t = theme();
-  return v_flex()
+  const panel = v_flex()
     .id(id)
     .size_full()
     .min_w(0)
     .min_h(0)
     .overflow_hidden()
-    .bg(t.background)
     .text_color(t.foreground)
-    .text_size(TEXT.body)
-    .rounded(10)
-    .border_1()
-    .border_color(t.border);
+    .text_size(TEXT.body);
+  return plain ? panel.bg(t.chrome) : panel.bg(t.background).rounded(10).border_1().border_color(t.border);
+}
+
+// Better Sidebar's tab bar, drawn the same: Spaces and Agents go back to its block.
+export function SidebarTabs({ onPick, count, tools }) {
+  const t = theme();
+  const tab = (id, label, number = null) =>
+    h_flex()
+      .id(`files-sidebar-tab-${id}`)
+      .px(10)
+      .h(24)
+      .gap(5)
+      .justify_center()
+      .items_center()
+      .rounded(6)
+      .cursor_pointer()
+      .text_size(SIDEBAR_TAB_TEXT)
+      .font_medium()
+      .text_color(id === "files" ? t.foreground : t.dim)
+      .when(id === "files", (el) => el.bg(t.selected))
+      .when(id !== "files", (el) => el.hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click((_e, cx) => onPick(id, cx)))
+      .child(label)
+      .when(number !== null, (el) => el.child(Badge(number)));
+  return h_flex()
+    .px(8)
+    .pt(6)
+    .pb(6)
+    .mb(4)
+    .border_b(1)
+    .border_color(t.border)
+    .flex_none()
+    .gap(6)
+    .items_center()
+    .child(h_flex().flex_1().gap(2).child(tab("spaces", "Spaces")).child(tab("agents", "Agents", count)).child(tab("files", "Files")))
+    .child(h_flex().gap(2).items_center().children(tools));
 }
 
 export function PanelHeader() {

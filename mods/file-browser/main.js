@@ -51,6 +51,8 @@ class FileBrowser extends View {
   init(given, cx) {
     const p = props() ?? given ?? {};
     this.mode = p.mode ?? "sidebar";
+    // embedded: { stack, back }, inside Better Sidebar's stack, under its Spaces/Agents/Files tabs.
+    this.embedded = p.embedded ?? null;
     if (this.mode === "menu") {
       this.menuTarget = p.target;
       this.menuSpace = spaces().find((s) => s.active)?.id;
@@ -132,6 +134,7 @@ class FileBrowser extends View {
     this.treeFocus = cx.focus_handle();
     this.dotfiles = savedDotfiles();
     if (checkingOnly) return;
+    this.importOldRecent(cx);
     this.refresh(cx);
     this.findBetterChanges(cx);
     this.findNewAgents(this.on, cx);

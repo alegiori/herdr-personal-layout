@@ -2,7 +2,7 @@
 // A picked folder stays in the tree until another pane takes focus or "Follow terminal".
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { home } from "herdr";
+import { appHome, home, readTextFile, setShared, shared } from "herdr";
 import { baseName } from "../files/model.js";
 import { TEXT, Icon, TextButton } from "./ui.js";
 
@@ -11,10 +11,17 @@ const RECENT = "file-browser.recent";
 const RECENT_LIMIT = 30;
 const RECENT_SHOWN = 5;
 
-// Remembered on this computer, newest first. Storage can be missing or refuse.
+// Shared state, so every copy of this mod (the panel, the sidebar) counts into one list.
 function savedRecent() {
+  const list = shared(RECENT);
+  return Array.isArray(list) ? list.filter((f) => typeof f?.path === "string") : [];
+}
+
+// The counts kept before, in the panel copy's own storage, added to the shared list once.
+async function oldRecent() {
   try {
-    const list = JSON.parse(localStorage.getItem(RECENT) ?? "[]");
+    const store = JSON.parse(await readTextFile(`${appHome()}/data/file-browser/store.json`));
+    const list = JSON.parse(store[RECENT] ?? "[]");
     return Array.isArray(list) ? list.filter((f) => typeof f?.path === "string") : [];
   } catch {
     return [];
@@ -24,7 +31,7 @@ function savedRecent() {
 // Most visited first; between equal counts, the latest visit.
 const byVisits = (a, b) => (b.visits ?? 1) - (a.visits ?? 1) || (b.last ?? 0) - (a.last ?? 0);
 
-const sameFolder =(a, b) => a.path === b.path && (a.on ?? null) === (b.on ?? null);
+const sameFolder = (a, b) => a.path === b.path && (a.on ?? null) === (b.on ?? null);
 
 // The folder holding it, with the home folder as ~.
 function parentLabel(path) {
@@ -40,11 +47,22 @@ export const recentMethods = {
     const before = saved.find((f) => sameFolder(f, { path, on: on ?? null }));
     const folder = { path, on: on ?? null, visits: (before?.visits ?? 0) + 1, last: Date.now() };
     const list = [folder, ...saved.filter((f) => f !== before)].sort(byVisits).slice(0, RECENT_LIMIT);
-    try {
-      localStorage.setItem(RECENT, JSON.stringify(list));
-    } catch {
-      // Not remembered: the list just doesn't grow.
-    }
+    setShared(RECENT, list);
+  },
+
+  importOldRecent(cx) {
+    if (shared(`${RECENT}.imported`)) return;
+    setShared(`${RECENT}.imported`, true);
+    cx.spawn(async (cx) => {
+      const list = savedRecent();
+      for (const old of await oldRecent()) {
+        const same = list.find((f) => sameFolder(f, old));
+        if (same) same.visits = (same.visits ?? 1) + (old.visits ?? 1);
+        else list.push(old);
+      }
+      setShared(RECENT, list.sort(byVisits).slice(0, RECENT_LIMIT));
+      cx.notify();
+    });
   },
 
   // Shows the folder in the tree until the followed place changes.

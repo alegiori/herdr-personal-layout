@@ -26,18 +26,42 @@
           "type": "column",
           "children": [
             {
-              "id": "lists",
-              "type": "block",
-              "content": {
-                "mod": "better-sidebar",
-                "props": {
-                  "view": "lists"
-                }
-              },
+              "id": "sidebar-body",
+              "type": "stack",
+              "active": "lists",
               "size": {
                 "weight": 1
               },
-              "min": 90
+              "min": 90,
+              "children": [
+                {
+                  "id": "lists",
+                  "type": "block",
+                  "content": {
+                    "mod": "better-sidebar",
+                    "props": {
+                      "view": "lists",
+                      "files": {
+                        "stack": "sidebar-body",
+                        "block": "sidebar-files"
+                      }
+                    }
+                  }
+                },
+                {
+                  "id": "sidebar-files",
+                  "type": "block",
+                  "content": {
+                    "mod": "file-browser",
+                    "props": {
+                      "embedded": {
+                        "stack": "sidebar-body",
+                        "back": "lists"
+                      }
+                    }
+                  }
+                }
+              ]
             }
           ]
         },
@@ -98,20 +122,6 @@
                         "args": {
                           "name": "sessions"
                         }
-                      }
-                    },
-                    {
-                      "id": "files",
-                      "label": "Files",
-                      "icon": "file",
-                      "when": {
-                        "node": "files"
-                      },
-                      "action": {
-                        "type": "panel",
-                        "container": "panel",
-                        "stack": "panel-body",
-                        "target": "files"
                       }
                     },
                     {
@@ -234,13 +244,6 @@
                   "id": "panel-body",
                   "type": "stack",
                   "children": [
-                    {
-                      "id": "files",
-                      "type": "block",
-                      "content": {
-                        "mod": "file-browser"
-                      }
-                    },
                     {
                       "id": "linear-issues",
                       "type": "block",

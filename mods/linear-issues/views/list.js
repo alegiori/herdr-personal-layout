@@ -176,7 +176,6 @@ export const listMethods = {
             HeaderTab({
               id: "issue-view-all",
               label: "My issues",
-              count: `${this.items.length}${this.cursor ? "+" : ""}`,
               loading: this.allCountPending(),
               disabled: !this.listLoaded,
               active: this.view === "all",
