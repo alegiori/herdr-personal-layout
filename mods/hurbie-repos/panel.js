@@ -249,11 +249,11 @@ export class Panel {
     cx.notify();
   }
 
-  // Opens the file in a better-files viewer tab of the active space.
+  // Opens the file in a file-browser viewer tab of the active space.
   openInViewer(r, file) {
     const space = spaces().find((x) => x.active)?.id;
     if (!space) return;
-    run("tab.new", { space, name: file.name, mod: "better-files", props: { mode: "viewer", space, file: { path: `${r.dir}/${file.path}`, root: r.dir, on: null } } });
+    run("tab.new", { space, name: file.name, mod: "file-browser", props: { mode: "viewer", space, file: { path: `${r.dir}/${file.path}`, root: r.dir, on: null } } });
   }
 
   pickFile(r, file, cx) {
@@ -483,7 +483,7 @@ export class Panel {
             .hover((st) => st.bg(t.hover)).tooltip(folded ? "Expand folder" : "Collapse folder")
             .on_click((_e, cx) => { if (folded) this.foldedDirs.delete(id); else this.foldedDirs.add(id); cx.notify(); })
             .child(svg(CHEVRON(!folded)).size(12).flex_none().text_color(t.muted))
-            .child(svg("mods/better-files/icons/folder.svg").size(14).flex_none().text_color(t.muted))
+            .child(svg("mods/file-browser/icons/folder.svg").size(14).flex_none().text_color(t.muted))
             .child(div().min_w(0).truncate().flex_1().text_color(t.muted).child(name)));
           if (!folded) walk(child, depth + 1, `${path}${name}/`);
         }
@@ -513,7 +513,7 @@ export class Panel {
           .child(h_flex().id(`commit-go-${r.dir}`).flex_1().h_full().gap(6).items_center().justify_center().cursor_pointer().text_size(12).text_color(t.foreground)
             .hover((st2) => st2.bg(t.hover)).tooltip("Commit the changes")
             .on_click((_e, cx) => this.commit(r.dir, st.mode, cx))
-            .child(svg("mods/better-files/icons/check.svg").size(14).flex_none())
+            .child(svg("mods/file-browser/icons/check.svg").size(14).flex_none())
             .child(div().child(this.busy.has(r.dir) ? "…" : mode)))
           .child(h_flex().id(`commit-mode-${r.dir}`).w(30).h_full().flex_none().items_center().justify_center().cursor_pointer().border_l(1).border_color(t.border).text_color(t.muted)
             .hover((st2) => st2.bg(t.hover)).tooltip("Choose the commit mode")

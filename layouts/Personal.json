@@ -56,7 +56,7 @@
         }
       ],
       "size": {
-        "px": 285
+        "px": 252
       },
       "min": 44,
       "max": 480,
@@ -238,7 +238,7 @@
                       "id": "files",
                       "type": "block",
                       "content": {
-                        "mod": "better-files"
+                        "mod": "file-browser"
                       }
                     },
                     {
@@ -274,7 +274,7 @@
                 }
               ],
               "size": {
-                "px": 453
+                "px": 374
               },
               "min": 280,
               "max": 900

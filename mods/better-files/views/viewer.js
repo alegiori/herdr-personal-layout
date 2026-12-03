@@ -2,7 +2,7 @@
 // belongs in the code editor it can open.
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex, Editor, EditorState, Scrollbar, v_virtual_list } from "gpui-base";
-import { appHome, exec, focused, layout, panes, readTextFile, setShared, shared, theme, window } from "herdr";
+import { appHome, exec, focused, layout, panes, readTextFile, setShared, shared, theme, window, writeTextFile } from "herdr";
 import {
   baseName,
   buildRows,
@@ -92,6 +92,7 @@ export const viewerMethods = {
     const file = this.viewerEntry()?.file ?? this.viewerFile;
     if (!file) return;
     if (file.path !== this.file?.path || file.root !== this.file?.root || file.on !== this.file?.on) {
+      this.stopEdit();
       this.file = { ...file };
       this.imageShown = null;
       this.imageFor = null;
@@ -159,6 +160,21 @@ export const viewerMethods = {
         this.code?.release();
         this.code = null;
       } else if (shown.text !== this.text) {
+        // While editing, a change on disk replaces the text only if nothing is unsaved;
+        // otherwise it's flagged, and Save refuses to overwrite it.
+        if (this.editing) {
+          if (shown.text === this.editBase) {
+            this.changedOnDisk = false;
+          } else if (this.editor.value() === this.editBase) {
+            this.editor.set_value(shown.text);
+            this.editBase = shown.text;
+          } else {
+            this.changedOnDisk = true;
+            this.readMarkdownImages(cx);
+            cx.notify();
+            return;
+          }
+        }
         this.problem = null;
         this.text = shown.text;
         if (!this.gutterOn) {
@@ -171,11 +187,93 @@ export const viewerMethods = {
     });
   },
 
-  newCode(file, value) {
+  // Edit: the file in Herdr's editor, writable. Only on this computer: writeTextFile can't
+  // reach another machine. Editing keeps the tab, so a preview tab isn't reused under it.
+  canEdit() {
+    const file = this.file;
+    return Boolean(file && !file.on && !isImage(file.path) && !this.problem && this.text !== undefined);
+  },
+
+  startEdit(cx) {
+    if (!this.canEdit() || this.editing) return;
+    this.setViewer(this.viewerId, { preview: false });
+    this.editBase = this.text;
+    this.editor = this.newCode(this.file, this.text, false);
+    this.editor.on("change", (_e, cx) => cx.notify());
+    this.editing = true;
+    this.changedOnDisk = false;
+    this.saveProblem = null;
+    this.editor.focus();
+    cx.notify();
+  },
+
+  // Ends editing; unsaved changes are dropped.
+  stopEdit() {
+    this.editor?.release();
+    this.editor = null;
+    this.editing = false;
+    this.changedOnDisk = false;
+    this.saveProblem = null;
+    this.saving = false;
+  },
+
+  isDirty() {
+    return Boolean(this.editing && this.editor && this.editor.value() !== this.editBase);
+  },
+
+  // Writes only over the text it started from: if the file changed meanwhile, overwriting
+  // would lose that change, so the write is refused and said so.
+  saveEdit(cx) {
+    if (!this.isDirty() || this.saving) return;
+    const file = this.file;
+    const text = this.editor.value();
+    this.saving = true;
+    this.saveProblem = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        await writeTextFile(file.path, text, this.editBase);
+        if (this.file !== file || !this.editing) return;
+        this.editBase = text;
+        this.text = text;
+        this.changedOnDisk = false;
+        if (this.code) this.code.set_value(text);
+        this.readHunks(cx);
+      } catch (e) {
+        if (this.file === file)
+          this.saveProblem = this.changedOnDisk
+            ? "Not saved: the file changed on disk. Copy your text, then Discard to see the new version."
+            : `Not saved: ${e?.message ?? e}`;
+      } finally {
+        this.saving = false;
+        cx.notify();
+      }
+    });
+  },
+
+  editorView() {
+    const t = theme();
+    const note = this.saveProblem ?? (this.changedOnDisk ? "The file changed on disk since you started editing." : null);
+    return v_flex()
+      .id("viewer-editor")
+      .flex_1()
+      .min_h(0)
+      .on_key_down((e, cx) => {
+        if (e.keystroke !== "ctrl-s" && e.keystroke !== "cmd-s") return;
+        cx.stop_propagation();
+        this.saveEdit(cx);
+      })
+      .when(Boolean(note), (el) =>
+        el.child(div().flex_none().px(12).py(6).border_b(1).border_color(t.border).text_size(TEXT.small).text_color(t.ansi1).child(note)),
+      )
+      .child(Editor.new(this.editor).flex_1().min_h(0));
+  },
+
+  newCode(file, value, readonly = true) {
     const t = theme();
     return EditorState.new({
       language: languageOf(file.path),
-      readonly: true,
+      readonly,
       value,
       font_family: codeFont(),
       font_size: codeSize(),
@@ -203,7 +301,7 @@ export const viewerMethods = {
     const folder = file.path.slice(file.root.length + 1, -name.length - 1);
     const picture = fileIcon(this.fileIcons, file.path, { light: isLight(theme().background) });
     return {
-      title: name,
+      title: this.isDirty() ? `● ${name}` : name,
       detail: [folder, this.viewerEntry()?.preview ? "Preview" : null].filter(Boolean).join(" · "),
       // color: a full-colour picture, which Better Changes' pane header draws untinted.
       ...(picture ? { icon: picture, color: true } : { icon: "mods/better-files/icons/file.svg" }),
@@ -791,10 +889,35 @@ export const viewerMethods = {
     // Only changes that replaced something have old lines to show.
     const openable = this.gutterOn && !previewing ? (this.hunks ?? []).filter((hunk) => hunk.old.length).map(hunkKey) : [];
     const allOpen = openable.length > 0 && openable.every((key) => this.openHunks.has(key));
+    if (this.editing)
+      return h_flex()
+        .id("viewer-actions")
+        .gap(6)
+        .items_center()
+        .child(
+          TextButton({
+            id: "viewer-save",
+            label: this.saving ? "Saving…" : this.isDirty() ? "Save" : "Saved",
+            active: this.isDirty(),
+            onClick: (cx) => this.saveEdit(cx),
+          }),
+        )
+        .child(
+          TextButton({
+            id: "viewer-done",
+            label: this.isDirty() ? "Discard" : "Done",
+            onClick: (cx) => {
+              this.stopEdit();
+              this.readFile(cx);
+              cx.notify();
+            },
+          }),
+        );
     return h_flex()
       .id("viewer-actions")
       .gap(6)
       .items_center()
+      .when(this.canEdit(), (el) => el.child(TextButton({ id: "viewer-edit", label: "Edit", onClick: (cx) => this.startEdit(cx) })))
       .when(markdown, (el) =>
         el.child(
           h_flex()
@@ -880,6 +1003,7 @@ export const viewerMethods = {
       );
     if (this.file && isImage(this.file.path)) root.child(this.imageView());
     else if (this.problem) root.child(Message(this.problem));
+    else if (this.editing) root.child(this.editorView());
     else if (this.text === undefined) root.child(Message(head ? "Loading…" : "This tab has no file."));
     else if (this.showsPreview()) root.child(this.previewView());
     else if (this.gutterOn) root.child(this.linesView());
