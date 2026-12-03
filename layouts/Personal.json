@@ -230,7 +230,7 @@
                       "id": "linear-issues",
                       "type": "block",
                       "content": {
-                        "mod": "branch-issue"
+                        "mod": "linear-issues"
                       }
                     },
                     {

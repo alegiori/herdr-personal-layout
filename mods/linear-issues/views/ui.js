@@ -26,7 +26,7 @@ export const StateDot = (color, size = 10) =>
 export const codeFont = () => settings().font_family ?? "JetBrains Mono";
 
 export const Icon = (name, size = 14) =>
-  svg(`mods/branch-issue/icons/${name}.svg`).size(size).flex_none();
+  svg(`mods/linear-issues/icons/${name}.svg`).size(size).flex_none();
 
 // Linear's state glyphs: dashed for backlog, a ring to start, half full while started.
 const STATE_ICONS = { backlog: "state-backlog", triage: "state-backlog", unstarted: "state-unstarted", started: "state-started", completed: "state-completed", canceled: "state-canceled", duplicate: "state-canceled" };
@@ -97,7 +97,7 @@ export function ProjectIcon(project, size = 16) {
   const emoji = EMOJI[/^:(.+):$/.exec(project?.icon ?? "")?.[1]];
   if (emoji) return div().size(size).flex_none().flex().items_center().justify_center().text_size(size * 0.85).child(emoji);
   const named = LINEAR_ICONS[project?.icon];
-  if (named) return svg(`mods/branch-issue/icons/linear/${named}.svg`).size(size).flex_none().text_color(color);
+  if (named) return svg(`mods/linear-issues/icons/linear/${named}.svg`).size(size).flex_none().text_color(color);
   return div()
     .size(size)
     .flex_none()

@@ -34,7 +34,7 @@ const LIST_LIMIT = 1000;
 export const readMethods = {
   async api(request, sp = this.sp) {
     const result = await exec(
-      `${appHome()}/mods/branch-issue/bin/herdr-linear`,
+      `${appHome()}/mods/linear-issues/bin/herdr-linear`,
       [JSON.stringify(request)],
       { cwd: sp?.machine ? undefined : sp?.folder },
     );

@@ -29,11 +29,11 @@ Back up your own `mods/` first, because a mod with the same name is overwritten.
 ## What is not included
 
 - Herdr's own mods (`workspace-chrome`, `pane`, `changes`): they ship with Herdr.
-- The compiled helpers `mods/gitview/bin/herdr-gitview` and `mods/branch-issue/bin/herdr-linear`. The Changes and Issues panels need them from their original sources.
+- The compiled helpers `mods/gitview/bin/herdr-gitview` and `mods/linear-issues/bin/herdr-linear`. The Changes and Issues panels need them from their original sources.
 
 ## Things to know
 
-- Several mods run programs and reach the network: `hurbie-repos` (`git`, `curl`, a GitLab token), `teams-chats` (Microsoft Graph sign-in), `branch-issue` (Linear sign-in) and `usage-limits` (local agent session files).
+- Several mods run programs and reach the network: `hurbie-repos` (`git`, `curl`, a GitLab token), `teams-chats` (Microsoft Graph sign-in), `linear-issues` (Linear sign-in) and `usage-limits` (local agent session files).
 - `hurbie-repos` expects a hurbie workspace in `~/hurbie_contexts/<name>`.
 - `spotify-mpris` needs Linux MPRIS.
 

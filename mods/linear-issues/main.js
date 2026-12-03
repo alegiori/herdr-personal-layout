@@ -33,7 +33,7 @@ const CONTEXT_POLL_MS = 1000;
 const REFRESH_INTERVAL_MS = 60000;
 const FIRST_LOAD_LIMIT_MS = 30000;
 const NOTICE_MS = 5000;
-// Better Search asks for one by shared `branch-issue.open`, { space, identifier, at }; older asks are let go.
+// Better Search asks for one by shared `linear-issues.open`, { space, identifier, at }; older asks are let go.
 const ASK_MS = 10000;
 const ASK_POLL_MS = 100;
 // Preferences a person may change in the installed mod.json under `settings`.
@@ -114,7 +114,7 @@ class LinearIssues extends View {
   // Read the installed mod.json once; list defaults apply until a saved view exists.
   applySettings(cx) {
     cx.spawn(async (cx) => {
-      const { settings, problems } = await loadSettings("branch-issue", DEFAULT_SETTINGS);
+      const { settings, problems } = await loadSettings("linear-issues", DEFAULT_SETTINGS);
       this.settings = settings;
       this.settingsProblems = problems;
       if (settings.provider !== "linear" && settings.provider !== "github")
@@ -159,7 +159,7 @@ class LinearIssues extends View {
 
   // Better Search's ask, looked for often so the panel turns to it at once.
   takeAsk(cx) {
-    const ask = shared("branch-issue.open");
+    const ask = shared("linear-issues.open");
     if (!ask || ask.at <= (this.askedAt ?? 0)) return;
     // Follow the space first, as the slower look does, so it can't cancel this load after.
     const sp = activeSpace();
@@ -191,7 +191,7 @@ class LinearIssues extends View {
       const interval = duration(this.settings.refresh.every, REFRESH_INTERVAL_MS);
       if (this.settings.provider === "github") {
         const due = sp?.folder && this.github && !this.github.loading &&
-          Date.now() - this.github.refreshed > interval && panelShown(layout(), "branch-issue");
+          Date.now() - this.github.refreshed > interval && panelShown(layout(), "linear-issues");
         if (key !== this.github?.key || due) this.refreshGitHub(cx, sp);
         return;
       }
@@ -218,7 +218,7 @@ class LinearIssues extends View {
       }
       const due = Date.now() - (this.refreshed ?? 0) > interval;
       // Coming back to a hidden panel makes it due at once, if it's been a while.
-      if (!this.busy && !this.mutating && due && panelShown(layout(), "branch-issue"))
+      if (!this.busy && !this.mutating && due && panelShown(layout(), "linear-issues"))
         this.refresh(cx);
     });
   }
