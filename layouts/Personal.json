@@ -183,7 +183,7 @@
                     {
                       "id": "teams",
                       "label": "Teams",
-                      "icon": "mods/teams-chats/teams.svg",
+                      "icon": "mods/teams-chat-notifications/teams.svg",
                       "when": {
                         "node": "teams"
                       },
@@ -283,7 +283,7 @@
                       "id": "teams",
                       "type": "block",
                       "content": {
-                        "mod": "teams-chats"
+                        "mod": "teams-chat-notifications"
                       }
                     },
                     {
