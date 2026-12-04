@@ -3,7 +3,7 @@
 // the full player (mod.open, or "+ Pin" in the card) is where playlists are pinned.
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex, HoverCard, Input, InputState } from "gpui-base";
-import { exec, theme, appHome, props, closeOverlay, openOverlay, readTextFile, writeTextFile, window as appWindow, checking } from "herdr";
+import { exec, run, theme, appHome, props, closeOverlay, openOverlay, readTextFile, writeTextFile, window as appWindow, checking } from "herdr";
 import { getAllArgs, callArgs, volumeArgs, seekArgs, parseAll, clock, coverName } from "./mpris.js";
 import { readPins, pinPlaylist } from "./pins.js";
 
@@ -58,11 +58,20 @@ export default class SpotifyMpris extends View {
       const before = this.player;
       this.player = next;
       this.readAt = Date.now();
+      this.showBlock(next !== null);
       if (next?.track?.artUrl) this.fetchCover(next.track.artUrl, cx);
       const same = before && next && before.status === next.status && before.volume === next.volume
         && before.track?.id === next.track?.id && before.track?.title === next.track?.title;
       if (!same || this.hovered || props()?.overlay) cx.notify();
     });
+  }
+
+  // With `block` in the props (its layout block's id), the block shows only while Spotify runs.
+  showBlock(running) {
+    const block = props()?.block;
+    if (!block || props()?.overlay || this.blockShown === running) return;
+    this.blockShown = running;
+    run(running ? "layout.show" : "layout.hide", { id: block });
   }
 
   // The cover goes under the app home: image() only reads from there. A new name per cover, since
@@ -327,7 +336,7 @@ export default class SpotifyMpris extends View {
     return h_flex().id("spotify-trigger").gap(6).items_center().min_w(0).w(242).h(24).px(8).rounded(7).hover((el) => el.bg("#1b1d20"))
       .on_hover((on) => { this.hovered = on; })
       .when(running, (el) => el.child(this.equalizer(playing, 11)))
-      .child(div().id("spotify-title").flex_1().min_w(0).truncate().text_color(playing ? t.foreground : t.dim).child(label))
+      .child(div().id("spotify-title").flex_1().min_w(0).truncate().when(!running, (el) => el.text_center()).text_color(playing ? t.foreground : t.dim).child(label))
       .when(running, (el) => el
         .child(this.button("spotify-prev", "previous", "Previous", "Previous"))
         .child(this.button("spotify-play", playing ? "pause" : "play", "PlayPause", playing ? "Pause" : "Play"))
