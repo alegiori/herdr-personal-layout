@@ -5,7 +5,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, TextareaState, Textarea, TextView, InputState, Input, Scrollbar } from "gpui-base";
 import { theme, appHome, exec, writeTextFile, readTextFile, checking, shared, openOverlay, props } from "herdr";
 import { applyFormat } from "./format.js";
-import { parseBlocks, joinBlocks, onEnter, slashQuery, slashItems, applySlash } from "./blocks.js";
+import { parseBlocks, joinBlocks, onEnter, slashAt, slashItems, applySlash, applySlashAt } from "./blocks.js";
 import { FormatMenu, MENU_HEIGHT } from "./menu.js";
 
 const ICON = (name) => `mods/better-sidebar/icons/${name}.svg`;
@@ -38,6 +38,11 @@ function fromFile(id, raw) {
 const titleOf = (text) => (text.split("\n").find((l) => l.trim())?.trim() ?? "").replace(/^#{1,6}\s+/, "");
 // The title typed for the note, else its first line.
 const nameOf = (n) => oneLine(n.title) || titleOf(n.text);
+// Blocks that can't be joined with their neighbours as text.
+const isCode = (block) => /^```/.test(block);
+const isDivider = (block) => /^(-{3,}|\*{3,}|_{3,})$/.test(block.trim());
+// Keys that cross into the next block at a block's edge (onBlockKeyUp).
+const BLOCK_KEYS = ["up", "down", "left", "right", "backspace", "delete"];
 
 class Notes {
   init(cx) {
@@ -182,15 +187,15 @@ class Notes {
 
   insertBlock(at, text) { this.blocks.splice(at, 0, text); return at; }
 
-  // Puts the textarea on block `i`, the caret at its end or start.
+  // Puts the textarea on block `i`, the caret at its end, start, or at a given offset.
   activate(i, cx, where = "end") {
     if (i < 0 || i >= this.blocks.length) return;
     this.active = i; this.slashClosed = false; this.slashAt = 0;
     this.setEditor(this.blocks[i]);
     cx.timer.after(60, (cx) => {
       if (this.active !== i) return;
-      const at = where === "start" ? 0 : this.editor.value().length;
-      this.editor.focus(); this.editor.set_selected_range({ start: at, end: at }); cx.notify();
+      const length = this.editor.value().length, at = where === "start" ? 0 : typeof where === "number" ? Math.min(where, length) : length;
+      this.editor.focus(); this.editor.set_selected_range({ start: at, end: at }); this.settle(); cx.notify();
     });
     cx.notify();
   }
@@ -219,17 +224,44 @@ class Notes {
     this.activate(this.insertBlock(this.blocks.length, ""), cx);
   }
 
-  slashList() {
-    if (this.active === null || this.slashClosed) return [];
-    const q = slashQuery(this.blocks[this.active] ?? "");
-    return q === null ? [] : slashItems(q).slice(0, 8);
+  // Backspace at the start of block `i`: joins it onto the block above. A divider is removed instead,
+  // and a code block isn't joined: the caret only moves up.
+  joinUp(i, cx) {
+    const above = this.blocks[i - 1], text = this.blocks[i];
+    if (isDivider(text)) { this.blocks.splice(i, 1); this.activate(i - 1, cx, "end"); }
+    else if (isDivider(above)) { this.blocks.splice(i - 1, 1); this.activate(i - 1, cx, "start"); }
+    else if (isCode(above) || isCode(text)) this.activate(i - 1, cx, "end");
+    else { this.blocks.splice(i - 1, 2, above + text); this.activate(i - 1, cx, above.length); }
+    this.touch(cx);
   }
 
+  // Delete at the end of block `i`: joins the block below onto it, with the same exceptions.
+  joinDown(i, cx) {
+    const text = this.blocks[i], below = this.blocks[i + 1];
+    if (isDivider(text)) { this.blocks.splice(i, 1); this.activate(i, cx, "start"); }
+    else if (isDivider(below)) { this.blocks.splice(i + 1, 1); this.activate(i, cx, text.length); }
+    else if (isCode(text) || isCode(below)) this.activate(i + 1, cx, "start");
+    else { this.blocks.splice(i, 2, text + below); this.activate(i, cx, text.length); }
+    this.touch(cx);
+  }
+
+  slashList() {
+    if (this.active === null || this.slashClosed) return [];
+    const at = slashAt(this.blocks[this.active] ?? "", this.editor.selected_range().start);
+    return at ? slashItems(at.query).slice(0, 8) : [];
+  }
+
+  // The `/name` before the caret becomes the choice, wherever it is in the block.
   chooseSlash(id, cx) {
-    const r = applySlash(id), i = this.active;
+    const i = this.active, text = this.blocks[i] ?? "", caret = this.editor.selected_range().start, at = slashAt(text, caret);
+    const r = at ? applySlashAt(id, text, at.from, caret) : applySlash(id);
     this.blocks[i] = r.text; this.setEditor(r.text, r.caret);
     this.editor.focus();
-    if (r.after) this.activate(this.insertBlock(i + 1, ""), cx, "start");
+    if (r.insert) {
+      this.insertBlock(i + 1, r.insert);
+      // Into the new code block, between its fences; after a divider, the caret stays here.
+      if (r.insert.startsWith("```")) this.activate(i + 1, cx, 4);
+    } else if (r.after) this.activate(this.insertBlock(i + 1, ""), cx, "start");
     this.touch(cx); cx.notify();
   }
 
@@ -252,30 +284,57 @@ class Notes {
     return true;
   }
 
-  // Keys in the block being edited (called from the panel's key handler): the / menu's keys, Enter,
-  // Backspace on an empty block, and ↑ / ↓ at the edge of a block. True when it took the key.
+  // Keys in the block being edited (called from the panel's key handler): the / menu's Tab and
+  // Escape, and Enter. True when it took the key.
   onBlockKey(e, cx) {
     if (this.active === null) return false;
-    const text = this.editor.value(), { start, end } = this.editor.selected_range(), i = this.active;
+    const text = this.editor.value(), { start, end } = this.editor.selected_range();
     const items = this.slashList(), stop = () => { cx.stop_propagation(); return true; };
     if (items.length) {
-      if (e.key === "down") { this.slashAt = (this.slashAt + 1) % items.length; cx.notify(); return stop(); }
-      if (e.key === "up") { this.slashAt = (this.slashAt + items.length - 1) % items.length; cx.notify(); return stop(); }
       if (e.key === "tab") { this.chooseSlash(items[Math.min(this.slashAt, items.length - 1)][0], cx); return stop(); }
       if (e.key === "escape") { this.slashClosed = true; cx.notify(); return stop(); }
     }
     if (e.key === "enter" && !e.modifiers.shift && !e.modifiers.control && start === end) {
       return this.handleEnter(text, start, cx) ? stop() : false;
     }
-    if (e.key === "backspace" && start === 0 && end === 0 && text === "" && this.blocks.length > 1) {
-      this.blocks.splice(i, 1);
-      this.activate(Math.max(0, i - 1), cx, i > 0 ? "end" : "start");
-      this.touch(cx);
-      return stop();
-    }
-    if (e.key === "up" && !e.modifiers.shift && !text.slice(0, start).includes("\n") && i > 0) { this.activate(i - 1, cx, "end"); return stop(); }
-    if (e.key === "down" && !e.modifiers.shift && !text.slice(end).includes("\n") && i < this.blocks.length - 1) { this.activate(i + 1, cx, "start"); return stop(); }
     return false;
+  }
+
+  // Where the caret and text were after the last key, click or block change.
+  settle() {
+    const { start, end } = this.editor.selected_range();
+    this.settled = { block: this.active, text: this.editor.value(), start, end };
+  }
+
+  // The arrows, Backspace and Delete, once the textarea has had them (it keeps their key-down for
+  // itself). They move through the block's rows as usual; pressed again at its edge, when they
+  // changed nothing, they cross into the next block, so the note reads as one text.
+  onBlockKeyUp(e, cx) {
+    if (this.active === null) return;
+    const text = this.editor.value(), { start, end } = this.editor.selected_range(), i = this.active, was = this.settled;
+    const unchanged = was && was.block === i && was.text === text && was.start === start && was.end === end;
+    this.settle();
+    if (e.modifiers.shift || e.modifiers.control || e.modifiers.alt || !BLOCK_KEYS.includes(e.key)) return;
+    const items = this.slashList();
+    if (items.length) {
+      if (e.key !== "up" && e.key !== "down") return;
+      this.slashAt = (this.slashAt + (e.key === "down" ? 1 : items.length - 1)) % items.length;
+      // ↑ / ↓ moved the caret in "/name": back to its end.
+      this.editor.set_selected_range({ start: text.length, end: text.length });
+      this.settle();
+      cx.notify();
+      return;
+    }
+    if (!unchanged || start !== end) return;
+    const first = i === 0, last = i === this.blocks.length - 1;
+    if (e.key === "up" && !first) this.activate(i - 1, cx, "end");
+    else if (e.key === "down" && !last) this.activate(i + 1, cx, "start");
+    else if (e.key === "left" && start === 0 && !first) this.activate(i - 1, cx, "end");
+    else if (e.key === "right" && end === text.length && !last) this.activate(i + 1, cx, "start");
+    else if (e.key === "backspace" && start === 0 && !first) {
+      if (text === "") { this.blocks.splice(i, 1); this.activate(i - 1, cx, "end"); this.touch(cx); }
+      else this.joinUp(i, cx);
+    } else if (e.key === "delete" && end === text.length && !last) this.joinDown(i, cx);
   }
 
   openFormatMenu() {
@@ -374,8 +433,10 @@ class Notes {
     const items = this.slashList();
     return v_flex().id("blk-active").flex_none().w_full().py(2).gap(4)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      // A click moves the caret: a later key compares with where it landed.
+      .on_mouse_up("left", () => this.settle())
       .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.openFormatMenu(); })
-      .child(Textarea.new(this.editor).id("note-editor").w_full().px(8).py(5).rounded(6).border_1().border_color(t.accent).text_size(14).text_color(t.foreground))
+      .child(Textarea.new(this.editor).id("note-editor").w_full().px(8).py(5).rounded(6).bg(t.hover).text_size(14).text_color(t.foreground))
       .when(items.length > 0, (e) => e.child(v_flex().id("slash-menu").w(280).p(4).rounded(8).border_1().border_color(t.border).bg(t.popover)
         .children(items.map(([id, label, hint], k) => v_flex().id(`slash-${id}`).px(8).py(5).rounded(6).cursor_pointer()
           .when(k === Math.min(this.slashAt, items.length - 1), (r) => r.bg(t.selected)).hover((r) => r.bg(t.hover))
@@ -396,6 +457,7 @@ class Notes {
         const id = e.modifiers.control && !e.modifiers.shift && !e.modifiers.alt ? { b: "bold", i: "italic", k: "link" }[e.key] : null;
         if (id && this.openId && this.active !== null) { const r = this.editor.selected_range(); this.format(id, r.start, r.end, cx); cx.stop_propagation(); }
       })
+      .on_key_up((e, cx) => this.onBlockKeyUp(e, cx))
       .child(this.openId ? this.renderEditor(t) : this.renderList(t));
   }
 }

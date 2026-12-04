@@ -54,10 +54,11 @@ export const SLASH = [
   ["divider", "Divider", "A horizontal line", "hr line separator"],
 ];
 
-// The text after a lone `/` at the start of a block: "" for `/`, "head" for `/head`; null when it isn't one.
-export function slashQuery(text) {
-  const m = /^\/([\w-]*)$/.exec(text);
-  return m ? m[1].toLowerCase() : null;
+// The `/` being typed before the caret, at the start of a line or after a space: where it is, and
+// the name typed after it so far ("" for `/`, "head" for `/head`). Null when there isn't one.
+export function slashAt(text, caret) {
+  const m = /(^|\s)\/([\w-]*)$/.exec(text.slice(0, caret));
+  return m ? { from: caret - m[2].length - 1, query: m[2].toLowerCase() } : null;
 }
 
 export function slashItems(query) {
@@ -73,4 +74,21 @@ export function applySlash(id) {
   if (id === "divider") return { text: "---", caret: 3, after: true };
   const text = PREFIX[id] ?? "";
   return { text, caret: text.length };
+}
+
+const OLD_PREFIX = /^(#{1,6} |\s*(- \[[ xX]\] |[-*+] |\d+\. |> ?))/;
+
+// A / choice made in a block with text: the `/name` typed from `from` to `caret` goes, then
+//   - a heading, list, quote or text choice changes that line's prefix;
+//   - a code block or divider comes as a new block after this one (`insert`).
+export function applySlashAt(id, text, from, caret) {
+  const rest = text.slice(0, from) + text.slice(caret);
+  if (!rest.trim()) return applySlash(id);
+  if (id === "code") return { text: rest, caret: from, insert: "```\n\n```" };
+  if (id === "divider") return { text: rest, caret: from, insert: "---" };
+  const lineStart = rest.lastIndexOf("\n", from - 1) + 1, old = OLD_PREFIX.exec(rest.slice(lineStart))?.[0] ?? "", prefix = PREFIX[id] ?? "";
+  return {
+    text: rest.slice(0, lineStart) + prefix + rest.slice(lineStart + old.length),
+    caret: Math.max(lineStart + prefix.length, from - old.length + prefix.length),
+  };
 }
