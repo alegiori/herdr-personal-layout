@@ -8,7 +8,7 @@ import { applyFormat } from "./format.js";
 import { parseBlocks, joinBlocks, onEnter, slashAt, slashItems, applySlash, applySlashAt } from "./blocks.js";
 import { FormatMenu, MENU_HEIGHT } from "./menu.js";
 
-const ICON = (name) => `mods/better-sidebar/icons/${name}.svg`;
+const ICON = (name) => `mods/sidebar/icons/${name}.svg`;
 const GRAPH = (name) => `mods/quick-notes/icons/${name}.svg`;
 const SAVE_DELAY_MS = 500;
 

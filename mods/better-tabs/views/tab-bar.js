@@ -35,7 +35,7 @@ export const tabBarMethods = {
     const mine = ps.filter((p) => p.tab === tab.id);
     const draw = (pic) =>
       pic?.icon ? (pic.tint ? svg(pic.icon).size(14).text_color(t.muted) : image(pic.icon).size(14)) : null;
-    // A program pane leads, picked the way Better Sidebar's lead() picks it: an agent, else the
+    // A program pane leads, picked the way the Sidebar mod's lead() picks it: an agent, else the
     // focused one, else the first. So both show the same icon for a tab.
     const progs = mine.filter((p) => !p.mod);
     const program = (progs.find((p) => p.program?.agent) ?? progs.find((p) => p.focused) ?? progs[0])?.program;

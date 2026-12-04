@@ -76,8 +76,8 @@ const kidStatus = (k, listed) => {
 };
 const SORTS = [
   { id: "priority", label: "Priority", icon: "clock" },
-  { id: "grouped", label: "Grouped by space", icon: "layers" },
-  { id: "parent", label: "Grouped by main space", icon: "git-branch" },
+  { id: "grouped", label: "Grouped by project", icon: "layers" },
+  { id: "parent", label: "Grouped by main project", icon: "git-branch" },
   { id: "prefix", label: "Grouped by prefix", icon: "tag" },
 ];
 const sortOf = () => {
@@ -102,7 +102,7 @@ export function namePrefix(...names) {
 function grouping(sort, tabName) {
   if (sort === "grouped") return (a) => ({ id: `sp-${a.space}`, label: a.space_name || "" });
   if (sort === "parent") {
-    const parents = shared("better-sidebar.space-parents") ?? {};
+    const parents = shared("sidebar.space-parents") ?? {};
     return (a) => {
       const parent = parents[a.space];
       return parent
@@ -186,7 +186,7 @@ export class Agents {
     cx.timer.every(30000, (cx) => cx.notify());
     // The spaces view reports problems with the settings; this one only needs the name.
     cx.spawn(async (cx) => {
-      const { settings } = await loadSettings("better-sidebar", DEFAULT_SETTINGS);
+      const { settings } = await loadSettings("sidebar", DEFAULT_SETTINGS);
       this.nameBy = settings.agent_name;
       cx.notify();
     });
@@ -750,12 +750,11 @@ export class Agents {
       .child(pic);
   }
 
-  // What a row is called: its tab's title, as Herdr's tab bar shows it, or with
-  // `agent_name: "title"` the terminal's live title, what the agent says it's doing.
-  // Either falls back to the other. The icon says which agent it is.
+  // What a row is called: with `agent_name: "title"` the terminal's live title, what the agent
+  // says it's doing, else its tab's name; with "tab" the other way round.
   rowName(a, label) {
     const tab = a.tab_name || label;
-    return this.nameBy === "title" ? clean(a.title) || tab : tab;
+    return this.nameBy === "tab" ? tab || clean(a.title) : clean(a.title) || tab;
   }
 
   // The row's name, then quietly its space; nested under its space's row, its program.

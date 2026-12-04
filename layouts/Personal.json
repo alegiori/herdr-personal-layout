@@ -33,7 +33,7 @@
                   "id": "lists",
                   "type": "block",
                   "content": {
-                    "mod": "better-sidebar",
+                    "mod": "sidebar",
                     "props": {
                       "view": "lists",
                       "files": {
@@ -69,7 +69,7 @@
           "id": "sidebar-footer",
           "type": "block",
           "content": {
-            "mod": "better-sidebar",
+            "mod": "sidebar",
             "props": {
               "view": "footer"
             }
@@ -203,7 +203,7 @@
               "id": "panel-toggle",
               "type": "block",
               "content": {
-                "mod": "better-sidebar",
+                "mod": "sidebar",
                 "props": {
                   "view": "panel-toggle"
                 }

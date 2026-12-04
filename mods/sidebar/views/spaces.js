@@ -1,4 +1,4 @@
-// The spaces list: right-aligned branches, nested worktrees and a PR status line.
+// The spaces list: right-aligned branches and nested worktrees.
 // Repository facts follow each space's first terminal.
 import { div } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
@@ -17,7 +17,6 @@ import {
   layout,
   checking,
 } from "herdr";
-import { PRStatusObserver, prPlaceKey, prAppearance } from "../git/pr-status.js";
 import { spaceFolder, checkoutKey, readCheckout } from "../git/checkouts.js";
 import { loadSettings, duration } from "../settings.js";
 import { DEFAULT_SETTINGS } from "../defaults.js";
@@ -73,11 +72,10 @@ export class Spaces {
   // ── Lifecycle and refresh scheduling ──────────────────────────────────────
 
   init(_props, cx) {
-    this.prObserver = new PRStatusObserver();
     this.settings = DEFAULT_SETTINGS;
     this.applySettings(cx);
     // Repository caches are keyed by [machine, folder], so equal paths on
-    // different machines cannot share Git or PR state. null means not a repo.
+    // different machines cannot share Git state. null means not a repo.
     this.git = Object.create(null);
     this.checked = {}; // Checkout key -> last Git read time.
     this.unsure = new Set(); // Transient failures, eligible for retry.
@@ -136,12 +134,12 @@ export class Spaces {
     cx.timer.every(250, (cx) => this.checkNew(cx));
   }
 
-  // Read the installed mod.json once; Herdr restarts the mod when it changes.
+  // Read mod.json once; Herdr restarts the mod when it changes.
   applySettings(cx) {
     cx.spawn(async (cx) => {
-      const { settings, problems } = await loadSettings("better-sidebar", DEFAULT_SETTINGS);
+      const { settings, problems } = await loadSettings("sidebar", DEFAULT_SETTINGS);
       this.settings = settings;
-      for (const problem of problems) console.warn(`better-sidebar mod.json settings: ${problem}`);
+      for (const problem of problems) console.warn(`sidebar mod.json settings: ${problem}`);
       cx.notify();
     });
   }
@@ -153,18 +151,6 @@ export class Spaces {
     for (const s of sp) if (!this.shown.has(s.id)) this.born[s.id] ??= now;
     const ps = panes();
     this.publishParents(sp, ps);
-    const places = sp.map((s) => {
-      const tabs = new Set((s.tabs ?? []).map((tab) => tab.id));
-      const folder = spaceFolder(s, ps);
-      return {
-        folder,
-        machine: s.machine,
-        branch:
-          ps.find((p) => tabs.has(p.tab) && p.cwd === folder)?.branch ??
-          this.git[prPlaceKey(s.machine, folder)]?.branch,
-      };
-    });
-    if (this.settings.pull_request_status) this.prObserver.refresh(places, cx);
     const due = this.due(now, sp, ps);
     if (due.size) this.refreshGit(due, cx);
     if (sp.some((s) => !this.shown.has(s.id))) cx.notify();
@@ -246,7 +232,7 @@ export class Spaces {
 
   addFallbacks(due, now, used) {
     if (!window().active) return;
-    const every = duration(this.settings.git.retry_after, GIT_FALLBACK_MS);
+    const every = duration(this.settings.git.recheck_every, GIT_FALLBACK_MS);
     for (const key of used) {
       const watched = this.git[key] || this.unsure.has(key);
       const shown = !this.folded.has(JSON.parse(key)[0]);
@@ -373,7 +359,7 @@ export class Spaces {
     const text = JSON.stringify(parents);
     if (text === this.parentsText) return;
     this.parentsText = text;
-    setShared("better-sidebar.space-parents", parents);
+    setShared("sidebar.space-parents", parents);
   }
 
   menu(w) {
@@ -600,7 +586,7 @@ export class Spaces {
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_click(() => run("space.new", { machine: m ?? "" }))
       .child(Icon("plus", 12))
-      .when(!collapsed, (el) => el.child("New space there"));
+      .when(!collapsed, (el) => el.child("New project there"));
   }
 
   // A machine that was rebuilt or replaced: one click connects to the new one.
@@ -815,7 +801,7 @@ export class Spaces {
       .child("+");
   }
 
-  // ── Branch and PR descriptions ───────────────────────────────────────────
+  // ── Branch descriptions ───────────────────────────────────────────
 
   // The right end of a name row: the branch unless it's the usual one or repeats the
   // name, and on the selected space how far it is from its remote.
@@ -832,144 +818,28 @@ export class Spaces {
       .when(shown, (el) => el.tooltip(branch).child(branch));
   }
 
-  // At the right: the checkout's pull request, and ahead/behind on the selected space.
-  gitTail(g, active, t, w) {
-    const pr = w ? this.prBadge(w, t) : null;
+  // At the right: ahead/behind on the selected space.
+  gitTail(g, active, t) {
     return h_flex()
       .flex_none()
       .gap(5)
       .items_center()
       .text_size(TEXT.label)
       .text_color(t.dim)
-      .when(Boolean(pr), (el) => el.child(pr))
       .when(active && g?.ahead > 0, (el) => el.child(Badge(`\u2191${g.ahead}`)))
       .when(active && g?.behind > 0, (el) => el.child(Badge(`\u2193${g.behind}`)));
   }
 
-  // The branch and PR must describe the same checkout: the space's first
-  // terminal, matching Herdr's space naming and worktree grouping semantics.
-  checkoutStatus(w) {
-    const f = this.renderFrame;
-    if (f) {
-      if (f.statusBySpace.has(w.id)) return f.statusBySpace.get(w.id);
-      const folder = f.folderBySpace.get(w.id) ?? w.folder;
-      const branch = f.branchBySpace.get(w.id);
-      const status = this.prObserver.entries.get(prPlaceKey(w.machine, folder));
-      const out = status?.branch === branch ? status : null;
-      f.statusBySpace.set(w.id, out);
-      return out;
-    }
-    const ps = panes();
-    const folder = spaceFolder(w, ps);
-    const tabs = new Set((w.tabs ?? []).map((tab) => tab.id));
-    const branch =
-      ps.find((pane) => tabs.has(pane.tab) && pane.cwd === folder)?.branch ??
-      this.git[prPlaceKey(w.machine, folder)]?.branch;
-    const status = this.prObserver.entries.get(prPlaceKey(w.machine, folder));
-    return status?.branch === branch ? status : null;
-  }
-
-  checkoutPRs(w) {
-    return this.checkoutStatus(w)?.prs ?? [];
-  }
-
-  // Keep ordinary clicks available to the enclosing space row. Modified link
-  // presses must stop both mouse events: the row selects on mouse-up, not click.
-  isPRLinkClick(event) {
-    return window().platform === "macos"
-      ? Boolean(event.modifiers?.platform)
-      : Boolean(event.modifiers?.control || event.modifiers?.platform);
-  }
-
-  prNumber(w, pr, status) {
-    const url = pr.url || `https://github.com/${pr.repository}/pull/${pr.number}`;
-    const shortcut = window().platform === "macos" ? "Cmd" : "Ctrl";
-    return div()
-      .id(`space-pr-link-${w.id}-${pr.repository}-${pr.number}`)
-      .text_size(TEXT.caption)
-      .cursor_pointer()
-      .tooltip(
-        `${pr.repository}#${pr.number} · ${status.label}\n${pr.title}\n${url}\n${shortcut}-click to open`,
-      )
-      .on_mouse_down("left", (event, cx) => {
-        if (!this.isPRLinkClick(event)) return;
-        cx.stop_propagation();
-        this.pressed = null;
-        this.over = null;
-      })
-      .on_mouse_up("left", (event, cx) => {
-        if (this.isPRLinkClick(event)) cx.stop_propagation();
-      })
-      .on_click((event, cx) => {
-        if (!this.isPRLinkClick(event)) return;
-        cx.stop_propagation();
-        cx.open_url(url);
-      })
-      .child(status.ready ? `#${pr.number} ✓` : `#${pr.number}`);
-  }
-
-  prBadge(w, t, compact = false) {
-    const prs = this.checkoutPRs(w);
-    if (!prs.length) return null;
-    const badge = h_flex().gap(5).flex_none().items_center();
-    // Keep the sidebar width bounded when a branch targets several base repos.
-    for (const pr of prs.slice(0, 1)) {
-      const status = prAppearance(pr, t);
-      badge.child(
-        h_flex()
-          .id(`space-pr-${w.id}-${pr.repository}-${pr.number}`)
-          .gap(3)
-          .items_center()
-          .text_color(status.color)
-          .tooltip(`${pr.repository}#${pr.number} · ${status.label}\n${pr.title}`)
-          .child(Icon(`${status.icon}`).size(13).flex_none())
-          .when(!compact, (el) => el.child(this.prNumber(w, pr, status))),
-      );
-    }
-    if (!compact && prs.length > 1)
-      badge.child(
-        div()
-          .text_size(TEXT.caption)
-          .text_color(t.dim)
-          .tooltip(
-            prs
-              .slice(1)
-              .map((pr) => `${pr.repository}#${pr.number} · ${pr.title}`)
-              .join("\n"),
-          )
-          .child(`+${prs.length - 1}`),
-      );
-    return badge;
-  }
-
-  // Under the row only when the PR lookup failed; the PR itself sits at the row's right.
-  prLine(w, t, tree) {
-    const status = this.checkoutStatus(w);
-    return h_flex()
-      .id(`space-pr-line-${w.id}`)
-      .h(20)
-      .pl(tree ? 44 : 27)
-      .items_center()
-      .tooltip(`PR refresh failed: ${status.error}`)
-      .child(
-        div()
-          .text_size(TEXT.caption)
-          .text_color(t.dim)
-          .child(status.prs.length ? "PR may be stale" : "PR unavailable"),
-      );
-  }
   // ── Expanded/compact rows and sidebar rendering ──────────────────────────
 
   row({ w, i, g, tree }, t) {
-    const status = this.checkoutStatus(w);
-    const hasPRLine = Boolean(status?.error);
     // One row is lit: under the lists view, the focused agent beneath takes it.
     const lit = w.active && !this.quiet?.(w);
     const row = v_flex()
       .relative()
       .id(`space-${w.id}`)
       .px(8)
-      .h(rowHeight({ tree }) + (hasPRLine ? 22 : 0))
+      .h(rowHeight({ tree }))
       .flex_none()
       .justify_center()
       .rounded(8)
@@ -979,8 +849,7 @@ export class Spaces {
         el.opacity(0.5),
       )
       .on_mouse_down("right", () => this.menu(w))
-      .child(this.rowTitle(w, g, tree, t))
-      .when(hasPRLine, (el) => el.child(this.prLine(w, t, Boolean(tree))));
+      .child(this.rowTitle(w, g, tree, t));
     if (this.pressed !== null && this.over === w.id && this.pressed !== w.id)
       row.child(this.dropLine(w, t));
     const dragged = this.withDragging(row, w);
@@ -1047,7 +916,7 @@ export class Spaces {
         div().flex_initial().min_w(48).truncate().tooltip(w.name).text_color(t.foreground).child(w.name),
       )
       .child(this.branchName(g, w.name, t))
-      .child(this.gitTail(g, w.active, t, w));
+      .child(this.gitTail(g, w.active, t));
   }
 
   avatar(w, t) {
@@ -1067,7 +936,6 @@ export class Spaces {
   }
 
   compact({ w, i }, t) {
-    const badge = this.prBadge(w, t, true);
     return h_flex()
       .id(`space-${w.id}`)
       .h(26)
@@ -1082,7 +950,6 @@ export class Spaces {
           .text_color(w.active ? t.foreground : t.muted)
           .child(String(i + 1)),
       )
-      .when(Boolean(badge), (el) => el.child(badge))
       .when(!badge, (el) => el.child(div().text_color(tone(t, w.status)).child(glyph(w.status))));
   }
 
@@ -1122,17 +989,9 @@ export class Spaces {
       const sid = spaceByTab.get(p.tab);
       if (sid !== undefined && !firstPaneBySpace.has(sid)) firstPaneBySpace.set(sid, p);
     }
-    const folderBySpace = new Map();
-    const branchBySpace = new Map();
     const checkoutKeyBySpace = new Map();
     for (const w of sp) {
-      const firstPane = firstPaneBySpace.get(w.id);
-      const folder = firstPane?.cwd || w.folder;
-      folderBySpace.set(w.id, folder);
-      branchBySpace.set(
-        w.id,
-        firstPane?.branch ?? this.git[prPlaceKey(w.machine, folder)]?.branch,
-      );
+      const folder = firstPaneBySpace.get(w.id)?.cwd || w.folder;
       checkoutKeyBySpace.set(w.id, JSON.stringify([w.machine ?? null, folder]));
     }
     return {
@@ -1141,10 +1000,7 @@ export class Spaces {
       ms: machines(),
       sort: spaceSortOf(),
       colors: shared("space.colors") ?? {},
-      folderBySpace,
-      branchBySpace,
       checkoutKeyBySpace,
-      statusBySpace: new Map(),
     };
   }
 
@@ -1164,7 +1020,7 @@ export class Spaces {
     return this.withFrame(() => {
       const collapsed = this.collapsed();
       return v_flex()
-        .id("better-sidebar-root")
+        .id("sidebar-root")
         .size_full()
         .min_h(0)
         .bg(t.chrome)
@@ -1185,7 +1041,7 @@ export class Spaces {
     return IconButton({
       id: "space-new",
       icon: "plus",
-      label: "New space",
+      label: "New project",
       iconSize: 14,
       muted: true,
       onClick: () => run("space.new"),
@@ -1214,12 +1070,12 @@ export class Spaces {
       trigger: IconButton({
         id: "space-sort",
         icon: sort.icon,
-        label: `Sort spaces: ${sort.label}`,
+        label: `Sort projects: ${sort.label}`,
         iconSize: 14,
         muted: true,
       }),
       children: [
-        MenuLabel("Sort spaces"),
+        MenuLabel("Sort projects"),
         ...SPACE_SORTS.map((s) =>
           MenuOption({
             id: `space-sort-${s.id}`,
@@ -1246,7 +1102,7 @@ export class Spaces {
       .justify_between()
       .text_size(TEXT.label)
       .text_color(t.dim)
-      .when(!collapsed, (el) => el.child("Spaces"))
+      .when(!collapsed, (el) => el.child("Projects"))
       .child(this.headerButtons(collapsed));
   }
 

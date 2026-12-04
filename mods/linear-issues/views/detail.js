@@ -24,7 +24,9 @@ import {
   StateDot,
   StateIcon,
   Button,
+  Busy,
   TextBox,
+  TextField,
   Title,
 } from "./ui.js";
 
@@ -58,6 +60,134 @@ export const detailMethods = {
     if (this.composer && !this.composer.entry) root.child(this.dockedComposer());
     else root.child(this.commentDock());
     return root;
+  },
+
+  // A new issue: team, state, priority, assignee and project as pills, then title and description.
+  renderNewIssue(root) {
+    const t = theme();
+    const form = this.newIssue;
+    const team = this.newIssueTeam();
+    root.child(
+      PanelHeader()
+        .gap(6)
+        .child(IconButton({ id: "new-issue-back", icon: "chevron-left", label: "Cancel", disabled: this.mutating, onClick: (cx) => this.cancelNewIssue(cx) }).ml(-6))
+        .child(div().flex_1().min_w(0).truncate().text_size(TEXT.small).child("New issue")),
+    );
+    this.messages(root);
+    if (!team) return root.child(Busy("Loading teams…"));
+    const pick = (options) => this.chooser({ pill: true, width: 220, anchor: "top_left", maxRows: 8, ...options });
+    const set = (field, value) => {
+      if (this.newIssue) this.newIssue[field] = value;
+    };
+    const states = workflowOrder(this.teamStates?.get(team.id) ?? []);
+    const state = states.find((s) => s.id === form.stateId);
+    const people = [
+      ...(this.me ? [{ id: this.me.id, label: "Me", icon: Avatar(person(this.me), 16) }] : []),
+      { id: "none", label: "Unassigned", icon: Icon("user", 14).text_color(t.dim) },
+      ...(this.orgUsers ?? [])
+        .filter((u) => u.id !== this.me?.id)
+        .map((u) => ({ id: u.id, label: person(u), icon: Avatar(person(u), 16) })),
+    ];
+    const assignee = people.find((p) => p.id === form.assigneeId);
+    const projects = this.myProjects ?? [];
+    const project = projects.find((p) => p.id === form.projectId);
+    const pills = h_flex()
+      .id("new-issue-properties")
+      .gap(6)
+      .flex_wrap()
+      .items_center()
+      .child(
+        pick({
+          id: "new-issue-team",
+          lead: Icon("members", 13).text_color(t.muted),
+          label: team.key ?? team.name,
+          accessibilityLabel: "Team",
+          choices: this.teams.map((tm) => ({ id: tm.id, label: tm.name, detail: tm.key })),
+          value: team.id,
+          // A team's states are its own, so the state goes back to its default.
+          onChoose: (id) => {
+            set("teamId", id);
+            set("stateId", "");
+          },
+        }),
+      )
+      .child(
+        pick({
+          id: "new-issue-state",
+          lead: state ? StateIcon(state, 14) : Icon("state", 13).text_color(t.dim),
+          label: state?.name ?? "Default state",
+          accessibilityLabel: "State",
+          choices: [{ id: "", label: "Default state", icon: Icon("state", 13).text_color(t.dim) }, ...states.map((s) => ({ id: s.id, label: s.name, icon: StateIcon(s, 14) }))],
+          value: form.stateId,
+          onChoose: (id) => set("stateId", id),
+        }),
+      )
+      .child(
+        pick({
+          id: "new-issue-priority",
+          lead: PriorityIcon(form.priority, 14),
+          label: PRIORITIES.find((p) => p.id === form.priority)?.label ?? "No priority",
+          accessibilityLabel: "Priority",
+          choices: PRIORITIES.map((p) => ({ ...p, icon: PriorityIcon(p.id, 14) })),
+          value: form.priority,
+          onChoose: (id) => set("priority", id),
+        }),
+      )
+      .child(
+        pick({
+          id: "new-issue-assignee",
+          lead: form.assigneeId !== "none" ? assignee?.icon : undefined,
+          icon: "user",
+          label: form.assigneeId === "none" ? "Assignee" : (assignee?.label ?? "Assignee"),
+          accessibilityLabel: "Assignee",
+          choices: people,
+          value: form.assigneeId,
+          onChoose: (id) => set("assigneeId", id),
+        }),
+      )
+      .child(
+        pick({
+          id: "new-issue-project",
+          lead: project ? ProjectIcon(this.projectLook(project.name), 14) : Icon("issue", 13).text_color(t.dim),
+          label: project?.name ?? "Project",
+          accessibilityLabel: "Project",
+          choices: [
+            { id: "none", label: "No project", icon: Icon("issue", 13).text_color(t.dim) },
+            ...projects.map((p) => ({ id: p.id, label: p.name, icon: ProjectIcon(this.projectLook(p.name), 14) })),
+          ],
+          value: form.projectId,
+          onChoose: (id) => set("projectId", id),
+        }),
+      );
+    const title = this.newIssueTitle.value().trim();
+    const page = v_flex()
+      .id("new-issue-page")
+      .flex_1()
+      .min_h(0)
+      .overflow_y_scrollbar()
+      .px(16)
+      .pt(12)
+      .pb(16)
+      .gap(12)
+      .child(pills)
+      .child(h_flex().child(TextField({ id: "new-issue-title", state: this.newIssueTitle, height: 36 })))
+      .child(TextBox({ id: "new-issue-description", state: this.newIssueBody, label: "Description", height: 180 }))
+      .child(
+        h_flex()
+          .gap(8)
+          .justify_end()
+          .child(Button({ id: "new-issue-cancel", label: "Cancel", disabled: this.mutating, onClick: (cx) => this.cancelNewIssue(cx) }))
+          .child(
+            Button({
+              id: "new-issue-create",
+              label: this.mutating ? "Creating…" : "Create issue",
+              primary: true,
+              disabled: this.mutating || !title,
+              onClick: (cx) => this.createIssue(cx),
+            }),
+          ),
+      );
+    return root.child(page);
   },
 
   // The breadcrumb: back, the project, then the issue itself.
@@ -97,6 +227,7 @@ export const detailMethods = {
           .text_color(t.foreground)
           .child(`${issue.identifier} ${issue.title}`),
       )
+      .child(this.newIssueButton())
       .child(this.refreshButton());
   },
 

@@ -41,7 +41,7 @@ export function Panel({ id, plain = false }) {
   return plain ? panel.bg(t.chrome) : panel.bg(t.background).rounded(10).border_1().border_color(t.border);
 }
 
-// Better Sidebar's tab bar, drawn the same: Spaces and Agents go back to its block.
+// The Sidebar mod's tab bar, drawn the same: Spaces and Agents go back to its block.
 export function SidebarTabs({ onPick, count, tools }) {
   const t = theme();
   const tab = (id, label, number = null) =>
@@ -71,7 +71,7 @@ export function SidebarTabs({ onPick, count, tools }) {
     .flex_none()
     .gap(6)
     .items_center()
-    .child(h_flex().flex_1().gap(2).child(tab("spaces", "Spaces")).child(tab("agents", "Agents", count)).child(tab("files", "Files")))
+    .child(h_flex().flex_1().gap(2).child(tab("spaces", "Projects")).child(tab("agents", "Agents", count)).child(tab("files", "Files")))
     .child(h_flex().gap(2).items_center().children(tools));
 }
 

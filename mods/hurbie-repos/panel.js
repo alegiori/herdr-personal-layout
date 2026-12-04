@@ -11,7 +11,7 @@ import { openDialog, icon, perform_and_report } from "./menu.js";
 
 const POLL_MS = 60000, OPEN_POLL_MS = 5000, CONCURRENCY = 6;
 const GRAPH = (name) => `mods/hurbie-repos/icons/${name}.svg`;
-const CHEVRON = (open) => `mods/better-sidebar/icons/chevron-${open ? "down" : "right"}.svg`;
+const CHEVRON = (open) => `mods/sidebar/icons/chevron-${open ? "down" : "right"}.svg`;
 // GitLab pipeline status → glyph and colour name of the theme.
 const PIPE = { success: ["✓", "ansi2"], failed: ["✕", "ansi1"], running: ["◔", "ansi3"], pending: ["◔", "ansi3"], created: ["○", "dim"], waiting_for_resource: ["○", "dim"],
   preparing: ["◔", "ansi3"], scheduled: ["○", "dim"], canceled: ["⊘", "dim"], canceling: ["⊘", "dim"], skipped: ["⊘", "dim"], manual: ["▷", "dim"] };
@@ -455,7 +455,7 @@ export class Panel {
         .child(div().min_w(0).truncate().flex_1().text_color(t.foreground).child(f.name))
         .when(f.kind !== "deleted", (e) => e.child(tiny(`fo-${f.group}-${f.path}`, svg(icon("go-to-file")).size(14).flex_none(), "Open file", () => this.openInViewer(r, f))))
         .when(f.group !== "staged", (e) => e.child(tiny(`fd-${f.group}-${f.path}`, svg("mods/hurbie-repos/icons/reset.svg").size(14).flex_none(), "Discard changes", (cx) => this.filesOp(r, "discard", [f], cx))))
-        .child(tiny(`fs-${f.group}-${f.path}`, svg(f.group === "staged" ? "mods/workspace-chrome/minus.svg" : "mods/better-sidebar/icons/plus.svg").size(18).flex_none(), f.group === "staged" ? "Unstage" : "Stage", (cx) => this.filesOp(r, f.group === "staged" ? "unstage" : "stage", [f], cx), true))
+        .child(tiny(`fs-${f.group}-${f.path}`, svg(f.group === "staged" ? "mods/workspace-chrome/minus.svg" : "mods/sidebar/icons/plus.svg").size(18).flex_none(), f.group === "staged" ? "Unstage" : "Stage", (cx) => this.filesOp(r, f.group === "staged" ? "unstage" : "stage", [f], cx), true))
         .child(div().w(16).h(24).flex_none().flex().items_center().justify_center().text_size(13).font_semibold().text_color(tone).child(f.letter));
     };
     // Folders first, then files, each level sorted by name. A folder folds on click.
@@ -520,7 +520,7 @@ export class Panel {
             .on_click((_e, cx) => {
               this.openMenu(COMMIT_MODES.map(([m, label]) => ({ label, icon: GRAPH("commit"), run: { type: "mode", mode: m, dir: r.dir } })).concat([{ separator: true }, { label: "Commit & Push", icon: GRAPH("push"), run: { type: "mode", mode: "push", dir: r.dir } }]));
             })
-            .child(svg("mods/better-sidebar/icons/chevron-down.svg").size(14).flex_none()))))
+            .child(svg("mods/sidebar/icons/chevron-down.svg").size(14).flex_none()))))
       .when(Boolean(st.error), (e) => e.child(div().pr(12).pb(4).text_size(11).text_color(t.ansi1).child(String(st.error))))
       .children(!g ? [div().py(6).text_size(11).text_color(t.dim).child("Loading changes…")]
         : [groupBlock("Merge Changes", g.merge, "merge"), groupBlock("Staged Changes", g.staged, "staged"), groupBlock("Changes", g.working, "working")].filter(Boolean))

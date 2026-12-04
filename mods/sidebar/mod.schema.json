@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Better Sidebar mod.json",
-  "description": "What Herdr reads from Better Sidebar's mod.json, and the settings it takes.",
+  "title": "Sidebar mod.json",
+  "description": "What Herdr reads from the Sidebar mod's mod.json, and the settings it takes.",
   "type": "object",
   "properties": {
     "$schema": {
@@ -61,13 +61,33 @@
       "description": "Your changes. A setting left out uses its default.",
       "additionalProperties": false,
       "properties": {
+        "agent_name": {
+          "title": "Agent name",
+          "description": "What an agent row shows: the terminal's live title (what the agent says it's doing) or its tab's name.",
+          "type": "string",
+          "enum": [
+            "title",
+            "tab"
+          ],
+          "x-labels": {
+            "title": "Live title",
+            "tab": "Tab name"
+          },
+          "default": "title"
+        },
+        "combined": {
+          "title": "Tabs",
+          "description": "Projects and Agents as tabs in one block. Off: the two lists one above the other.",
+          "type": "boolean",
+          "default": true
+        },
         "git": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "retry_after": {
-              "title": "Git retry",
-              "description": "How long a failed Git read waits before it's tried again.",
+            "recheck_every": {
+              "title": "Git recheck",
+              "description": "How often a project's branch and ahead/behind are read again while the window is active.",
               "type": [
                 "string",
                 "integer"
@@ -77,31 +97,6 @@
               "default": "15s"
             }
           }
-        },
-        "combined": {
-          "title": "Spaces and agents in tabs",
-          "description": "In a block showing both lists (view: lists), put them under tabs: Spaces with each space's tabs and agents beneath it, and Agents. Off: spaces above agents.",
-          "type": "boolean",
-          "default": true
-        },
-        "pull_request_status": {
-          "title": "Pull request status",
-          "description": "Colour spaces by their pull request's state, through the GitHub CLI. Turn off if you don't have gh.",
-          "type": "boolean",
-          "default": true
-        },
-        "agent_name": {
-          "title": "Agent names",
-          "description": "What each agent row is called: its tab's name, as Herdr's tab bar shows it, or the terminal's live title, which agents set to what they're doing. Either falls back to the other.",
-          "enum": [
-            "tab",
-            "title"
-          ],
-          "x-labels": {
-            "tab": "Tab name",
-            "title": "Terminal title"
-          },
-          "default": "tab"
         }
       }
     }

@@ -175,6 +175,7 @@ class LinearIssues extends View {
       if (this.issue) this.rememberView();
       this.issue = null;
       this.composer = null;
+      this.newIssue = null;
       this.notice = null;
       this.opening = { identifier: ask.identifier };
       this.openIssue(ask.identifier, cx);
@@ -247,7 +248,7 @@ class LinearIssues extends View {
       return renderGitHubPanel(root, this.github, this.settingsProblems, (cx) => this.refreshGitHub(cx));
     const problem = keyProblem(this.error);
     if (problem) return this.renderKeyProblem(root, problem);
-    const view = this.issue ? this.renderDetail(root) : this.opening ? this.renderOpening(root) : this.renderList(root);
+    const view = this.newIssue ? this.renderNewIssue(root) : this.issue ? this.renderDetail(root) : this.opening ? this.renderOpening(root) : this.renderList(root);
     return this.saveToast ? view.relative().child(SaveToast(this.saveToast)) : view;
   }
 }

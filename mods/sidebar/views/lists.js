@@ -1,6 +1,6 @@
-// Spaces and agents in one block. Combined (the default): tabs for Spaces, with
-// each space's tabs and agents under it, and Agents. With `combined: false` in the settings: the
-// two lists one above the other, as two blocks of this mod would draw them.
+// Spaces and agents in one block: tabs for Spaces, with each space's tabs and agents under it,
+// and Agents. With `combined: false` in the settings, or folded to the rail: the two lists one
+// above the other.
 import { v_flex, h_flex } from "gpui-base";
 import { agents, checking, focused, props, theme, setAgentOrder, run, shared, setShared } from "herdr";
 import { Spaces } from "./spaces.js";
@@ -9,8 +9,8 @@ import { TEXT, Badge, Rail, IconButton } from "./ui.js";
 
 const TABS = ["spaces", "agents", "files"];
 // The picked tab and the agents count, shared with File Browser's copy of this tab bar.
-const TAB_KEY = "better-sidebar.tab";
-const COUNT_KEY = "better-sidebar.agent-count";
+const TAB_KEY = "sidebar.tab";
+const COUNT_KEY = "sidebar.agent-count";
 
 export class Lists {
   init(given, cx) {
@@ -46,7 +46,7 @@ export class Lists {
     if (TABS.includes(picked) && picked !== "files") this.tab = picked;
     const collapsed = this.spaces.collapsed();
     const root = v_flex()
-      .id("better-sidebar-lists")
+      .id("sidebar-lists")
       .size_full()
       .min_h(0)
       .bg(t.chrome)
@@ -159,7 +159,7 @@ export class Lists {
         h_flex()
           .flex_1()
           .gap(2)
-          .child(tab("spaces", "Spaces", null))
+          .child(tab("spaces", "Projects", null))
           .child(tab("agents", "Agents", view.count))
           .when(Boolean(this.files), (el) => el.child(tab("files", "Files", null))),
       )

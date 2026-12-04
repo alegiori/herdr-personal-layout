@@ -208,7 +208,19 @@ export const listMethods = {
           .tooltip(this.lastUpdated ? new Date(this.lastUpdated).toLocaleString() : "")
           .child(this.busy ? "Updating…" : this.updatedLabel().replace(/^Updated /, "")),
       )
+      .child(this.newIssueButton())
       .child(this.refreshButton());
+  },
+
+  // In every header, so a new issue can start from a list, a project or an issue.
+  newIssueButton() {
+    return IconButton({
+      id: "issue-new",
+      icon: "plus",
+      label: "New issue",
+      disabled: this.mutating || !this.listLoaded,
+      onClick: (cx) => this.startNewIssue(cx),
+    });
   },
 
   filters() {
@@ -583,6 +595,7 @@ export const listMethods = {
       .when(Boolean(data?.url), (el) =>
         el.child(IconButton({ id: "issue-project-open", icon: "external", label: "Open in Linear", onClick: (cx) => cx.open_url(data.url) })),
       )
+      .child(this.newIssueButton())
       .child(this.refreshButton());
   },
 

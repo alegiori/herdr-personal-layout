@@ -207,7 +207,7 @@ export const treeMethods = {
       );
   },
 
-  // In Better Sidebar: its tab bar, with the folder's name, folder menu and refresh beside it.
+  // In the Sidebar mod: its tab bar, with the folder's name, folder menu and refresh beside it.
   embeddedHeader(t) {
     const { stack, back } = this.embedded;
     const tools = [
@@ -215,10 +215,10 @@ export const treeMethods = {
       IconButton({ id: "files-refresh", icon: "refresh", label: "Refresh", spinning: Boolean(this.loading), onClick: (cx) => this.refresh(cx) }),
     ];
     const tabs = SidebarTabs({
-      count: shared("better-sidebar.agent-count") ?? agents().length,
+      count: shared("sidebar.agent-count") ?? agents().length,
       tools,
       onPick: (id, cx) => {
-        setShared("better-sidebar.tab", id);
+        setShared("sidebar.tab", id);
         run("layout.select", { stack, child: back });
         cx.notify();
       },
@@ -283,7 +283,7 @@ export const treeMethods = {
       .track_focus(this.treeFocus)
       .on_key_down((event, cx) => this.treeKey(event, cx))
       .p(6);
-    if (!this.root) body.child(Message("Select a space to see its files."));
+    if (!this.root) body.child(Message("Select a project to see its files."));
     else if (this.filterText()) this.matchesView(body, t);
     else {
       const rows = this.visibleRows();

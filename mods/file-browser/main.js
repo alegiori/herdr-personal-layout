@@ -51,7 +51,7 @@ class FileBrowser extends View {
   init(given, cx) {
     const p = props() ?? given ?? {};
     this.mode = p.mode ?? "sidebar";
-    // embedded: { stack, back }, inside Better Sidebar's stack, under its Spaces/Agents/Files tabs.
+    // embedded: { stack, back }, inside the Sidebar mod's stack, under its Spaces/Agents/Files tabs.
     this.embedded = p.embedded ?? null;
     if (this.mode === "menu") {
       this.menuTarget = p.target;

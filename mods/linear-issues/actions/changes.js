@@ -1,7 +1,10 @@
 // What this panel writes to Linear, always from an explicit click: state, priority
 // and assignee, and comments and replies.
-import { TextareaState } from "gpui-base";
+import { InputState, TextareaState } from "gpui-base";
 import { linearQuery } from "../linear/graphql.js";
+
+const CREATE_MUTATION =
+  "mutation($input:IssueCreateInput!){issueCreate(input:$input){success issue{id identifier}}}";
 
 const DESCRIPTION_MUTATION =
   "mutation($id:String!,$d:String!){issueUpdate(id:$id,input:{description:$d}){success issue{id description}}}";
@@ -74,6 +77,85 @@ export const changeMethods = {
         if (this.favorites) this.favorites.issues = merge(this.favorites.issues);
         if (this.issue?.id === issue.id) this.issue = { ...this.issue, ...updated };
         this.showSaved(true, null, cx);
+      } catch (e) {
+        this.showSaved(false, e.message, cx);
+      } finally {
+        this.mutating = false;
+        cx.notify();
+      }
+    });
+  },
+
+  // A blank issue from the list's pencil. Nothing is written until Create; a cancelled
+  // title and description stay for the next time.
+  startNewIssue(cx) {
+    if (this.mutating) return;
+    if (!this.newIssueTitle) {
+      this.newIssueTitle = InputState.new({ placeholder: "Issue title" });
+      this.newIssueTitle.on("change", (_e, cx) => cx.notify());
+      this.newIssueTitle.on("submit", (_e, cx) => this.createIssue(cx));
+      this.newIssueBody = TextareaState.new({ placeholder: "Add a description…", rows: 8 });
+    }
+    this.newIssue = {
+      teamId: localStorage.getItem("new-issue-team") ?? "",
+      stateId: "",
+      priority: 0,
+      assigneeId: "none",
+      projectId: "none",
+    };
+    this.openMenu = null;
+    this.loadWorkspace(cx);
+    if (!this.teamStates) this.loadTeamStates(cx);
+    cx.spawn(async (cx) => {
+      try {
+        await this.ensureViewer();
+      } catch (e) {
+        this.showSaved(false, e.message, cx);
+      } finally {
+        cx.notify();
+      }
+    });
+    this.newIssueTitle.focus();
+    cx.notify();
+  },
+
+  cancelNewIssue(cx) {
+    if (this.mutating) return;
+    this.newIssue = null;
+    cx.notify();
+  },
+
+  // The team last used for a new issue, else the first one.
+  newIssueTeam() {
+    return this.teams.find((team) => team.id === this.newIssue?.teamId) ?? this.teams[0];
+  },
+
+  // Creates it, then opens it and re-reads the list so it shows there too.
+  createIssue(cx) {
+    const form = this.newIssue;
+    const team = this.newIssueTeam();
+    const title = this.newIssueTitle.value().trim();
+    if (!form || !team || !title || this.mutating) return;
+    const input = { teamId: team.id, title, description: this.newIssueBody.value(), priority: form.priority };
+    if (form.stateId) input.stateId = form.stateId;
+    if (form.assigneeId !== "none") input.assigneeId = form.assigneeId;
+    if (form.projectId !== "none") input.projectId = form.projectId;
+    this.mutating = true;
+    this.error = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const data = await linearQuery(CREATE_MUTATION, { input });
+        const created = data?.issueCreate?.issue;
+        if (!data?.issueCreate?.success || !created) throw new Error("Linear did not create the issue.");
+        localStorage.setItem("new-issue-team", team.id);
+        this.newIssueTitle.set_value("");
+        this.newIssueBody.set_value("");
+        this.newIssue = null;
+        this.showSaved(true, null, cx);
+        this.opening = { identifier: created.identifier };
+        this.openIssue(created.identifier, cx);
+        this.loadList(cx, false, true);
       } catch (e) {
         this.showSaved(false, e.message, cx);
       } finally {
