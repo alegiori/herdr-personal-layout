@@ -28,11 +28,6 @@
             {
               "id": "sidebar-body",
               "type": "stack",
-              "active": "lists",
-              "size": {
-                "weight": 1
-              },
-              "min": 90,
               "children": [
                 {
                   "id": "lists",
@@ -61,7 +56,12 @@
                     }
                   }
                 }
-              ]
+              ],
+              "active": "lists",
+              "size": {
+                "weight": 1
+              },
+              "min": 90
             }
           ]
         },
@@ -164,6 +164,20 @@
                         "container": "panel",
                         "stack": "panel-body",
                         "target": "notes"
+                      }
+                    },
+                    {
+                      "id": "todo",
+                      "label": "Todo",
+                      "icon": "mods/todo/icons/todo.svg",
+                      "when": {
+                        "node": "todo"
+                      },
+                      "action": {
+                        "type": "panel",
+                        "container": "panel",
+                        "stack": "panel-body",
+                        "target": "todo"
                       }
                     },
                     {
@@ -270,6 +284,13 @@
                       "type": "block",
                       "content": {
                         "mod": "teams-chats"
+                      }
+                    },
+                    {
+                      "id": "todo",
+                      "type": "block",
+                      "content": {
+                        "mod": "todo"
                       }
                     }
                   ],

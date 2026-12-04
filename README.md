@@ -8,7 +8,7 @@ A dark, ocean-themed [Herdr](https://herdr.dev) window for working on many repos
 
 - **Sidebar:** spaces and agents, with an inbox bell that shows a red dot while an agent is blocked or done.
 - **Top bar:** back and forward arrows, a tab bar, and a toggle for the right-hand panel.
-- **Right panel**, one at a time: Files, Linear issues, Hurbie repos, Notes and Teams chats.
+- **Right panel**, one at a time: Files, Linear issues, Hurbie repos, Notes, Todo (Google Tasks) and Teams chats.
 - **Bottom bar:** workspace status, agent usage limits and Spotify.
 
 The Hurbie repos panel groups repos by area or feature. It opens a changes card for each repo with pending changes, with stage, discard, commit, sync and merge.
@@ -34,6 +34,7 @@ Back up your own `mods/` first, because a mod with the same name is overwritten.
 ## Things to know
 
 - Several mods run programs and reach the network: `hurbie-repos` (`git`, `curl`, a GitLab token), `teams-chats` (Microsoft Graph sign-in), `linear-issues` (Linear sign-in) and `usage-limits` (local agent session files).
+- `todo` signs in to Google Tasks with your own Google client file, which it reads from your home folder. No keys are in this repo.
 - `hurbie-repos` expects a hurbie workspace in `~/hurbie_contexts/<name>`.
 - `spotify-mpris` needs Linux MPRIS.
 
