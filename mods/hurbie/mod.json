@@ -1,0 +1,9 @@
+{
+  "place": "none",
+  "title": "Hurbie",
+  "version": "0.1.0",
+  "cloned_from": {
+    "name": "hurbie-repos",
+    "version": "0.1.20"
+  }
+}

@@ -80,7 +80,7 @@
         }
       ],
       "size": {
-        "px": 252
+        "px": 327
       },
       "min": 44,
       "max": 480,
@@ -139,17 +139,17 @@
                       }
                     },
                     {
-                      "id": "repos",
-                      "label": "Hurbie repos",
-                      "icon": "mods/hurbie-repos/icons/repos.svg",
+                      "id": "hurbie",
+                      "label": "Hurbie",
+                      "icon": "mods/hurbie/icons/repos.svg",
                       "when": {
-                        "node": "repos"
+                        "node": "hurbie"
                       },
                       "action": {
                         "type": "panel",
                         "container": "panel",
                         "stack": "panel-body",
-                        "target": "repos"
+                        "target": "hurbie"
                       }
                     },
                     {
@@ -266,10 +266,10 @@
                       }
                     },
                     {
-                      "id": "repos",
+                      "id": "hurbie",
                       "type": "block",
                       "content": {
-                        "mod": "hurbie-repos"
+                        "mod": "hurbie"
                       }
                     },
                     {
@@ -298,7 +298,7 @@
                 }
               ],
               "size": {
-                "px": 374
+                "px": 518
               },
               "min": 280,
               "max": 900
@@ -352,7 +352,8 @@
               },
               "size": {
                 "px": 250
-              }
+              },
+              "hidden": true
             }
           ],
           "size": {

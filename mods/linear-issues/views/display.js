@@ -483,15 +483,8 @@ export const displayMethods = {
     const shown = new Set(d.properties);
     const nest = d.subIssues && d.nesting === "matching";
     const rows = (into, issues) => {
-      const ids = new Set(issues.map((issue) => issue.id));
-      const draw = (issue, depth) => {
-        into.child(this.projectIssueRow(issue, depth, t, shown));
-        if (!nest) return;
-        const children = issues.filter((c) => c.parent?.id === issue.id);
-        children.sort((a, b) => (a.subIssueSortOrder ?? 0) - (b.subIssueSortOrder ?? 0));
-        for (const child of children) draw(child, depth + 1);
-      };
-      for (const issue of issues) if (!nest || !ids.has(issue.parent?.id)) draw(issue, 0);
+      if (nest) return this.nestedRows(into, issues, t, shown);
+      for (const issue of issues) into.child(this.projectIssueRow(issue, 0, t, shown));
     };
     const sub = (group, prefix) => {
       if (d.subGrouping === "none") return rows(list, group.items);

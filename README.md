@@ -33,16 +33,16 @@ Back up your own `mods/` first, because a mod with the same name is overwritten.
 
 ## Things to know
 
-- Several mods run programs and reach the network: `hurbie-repos` (`git`, `curl`, a GitLab token), `teams-chat-notifications` (a Python helper that listens to desktop notifications on the session bus), `linear-issues` (Linear sign-in) and `usage-limits` (local agent session files).
+- Several mods run programs and reach the network: `hurbie` (`git`, `curl`, a GitLab token), `teams-chat-notifications` (a Python helper that listens to desktop notifications on the session bus), `linear-issues` (Linear sign-in) and `usage-limits` (local agent session files).
 - `todo` signs in to Google Tasks with your own Google client file, which it reads from your home folder. No keys are in this repo.
-- `hurbie-repos` expects a hurbie workspace in `~/hurbie_contexts/<name>`.
+- `hurbie` expects a hurbie workspace in `~/hurbie_contexts/<name>`.
 - `spotify-mpris` needs Linux MPRIS.
 
 ## Credits and licenses
 
 - `back-and-forward`: PostHog Inc, MIT.
 - `spotify-mpris`: Jeff Arese, MIT.
-- The icons in `hurbie-repos` and `quick-notes` are drawn after [Lucide](https://lucide.dev) (ISC).
+- The icons in `hurbie` and `quick-notes` are drawn after [Lucide](https://lucide.dev) (ISC).
 - The other mods have no license file. Check with their authors before reusing them.
 
 See [RECIPE.md](RECIPE.md) for the brief to rebuild this layout from scratch.

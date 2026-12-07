@@ -6,18 +6,18 @@ import { v_flex, h_flex } from "gpui-base";
 import { props, closeOverlay, notify, theme, run, openOverlay, setShared } from "herdr";
 import { perform } from "./ops.js";
 
-export const icon = (name) => (name.includes("/") ? name : `mods/hurbie-repos/icons/${name}.svg`);
+export const icon = (name) => (name.includes("/") ? name : `mods/hurbie/icons/${name}.svg`);
 
 export function openDialog(spec) {
   const rows = (spec.fields?.length ?? 0) + (spec.checks?.length ?? 0), lines = (spec.detail ?? "").split("\n").length;
   const height = spec.kind === "branches" ? 440 : Math.min(560, 150 + rows * 70 + lines * 18 + (spec.checks?.length ?? 0) * 12);
-  openOverlay({ mod: "hurbie-repos", kind: "dialog", width: 460, height, props: { role: "dialog", spec } });
+  openOverlay({ mod: "hurbie", kind: "dialog", width: 460, height, props: { role: "dialog", spec } });
 }
 
 // Runs an action and tells the person: done, or the dialog that asks the next thing.
 export async function perform_and_report(action, values = {}) {
   const r = await perform(action, values);
-  setShared("hurbie-repos.changed", { at: Date.now(), dirs: action.refresh ?? [action.repo?.dir] });
+  setShared("hurbie.changed", { at: Date.now(), dirs: action.refresh ?? [action.repo?.dir] });
   return r;
 }
 
@@ -39,7 +39,7 @@ export class Menu {
       else if (r.type === "url") cx.open_url(r.url);
       else if (r.type === "copy") { cx.write_to_clipboard(r.text); notify({ title: "Copied", body: r.text, level: "success", timeout: 2000 }); }
       else if (r.type === "dialog") openDialog(r.spec);
-      else setShared("hurbie-repos.cmd", { ...r, at: Date.now() });
+      else setShared("hurbie.cmd", { ...r, at: Date.now() });
       return;
     }
     this.busy = i;

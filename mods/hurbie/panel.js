@@ -1,16 +1,17 @@
-// The panel: areas → packages with each repo's branch, sync and changes; a repo with changes
+// The panel: the hurbie contexts on top (stack.js), then the chosen context's repos: areas → packages with each repo's branch, sync and changes; a repo with changes
 // opens into its commit box and file groups (stage, unstage, discard, inline diff).
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar } from "gpui-base";
 import { spaces, run, theme, settings, window, shared, notify, checking, openOverlay, exec, home } from "herdr";
 import { discover, allRepos, loadStatus, loadFiles, loadDiff, refOf, dirty, unsynced, noUpstream, offPin, notable, syncNeeded, tracksBase } from "./model.js";
+import { Contexts } from "./stack.js";
 import { featureGroups, gitlabWebUrl, isProtected } from "./rules.js";
 import { perform, slim } from "./ops.js";
 import { Pipelines, POLL as PIPE_POLL, ACTIVE } from "./pipelines.js";
 import { openDialog, icon, perform_and_report } from "./menu.js";
 
 const POLL_MS = 60000, OPEN_POLL_MS = 5000, CONCURRENCY = 6;
-const GRAPH = (name) => `mods/hurbie-repos/icons/${name}.svg`;
+const GRAPH = (name) => `mods/hurbie/icons/${name}.svg`;
 const CHEVRON = (open) => `mods/sidebar/icons/chevron-${open ? "down" : "right"}.svg`;
 // GitLab pipeline status → glyph and colour name of the theme.
 const PIPE = { success: ["✓", "ansi2"], failed: ["✕", "ansi1"], running: ["◔", "ansi3"], pending: ["◔", "ansi3"], created: ["○", "dim"], waiting_for_resource: ["○", "dim"],
@@ -18,15 +19,15 @@ const PIPE = { success: ["✓", "ansi2"], failed: ["✕", "ansi1"], running: ["�
 const COMMIT_MODES = [["smart", "Commit"], ["staged", "Commit Staged"], ["all", "Commit All"], ["tracked", "Commit All (Tracked)"], ["amend", "Commit (Amend)"]];
 
 const store = {
-  get(key, fallback) { try { return JSON.parse(localStorage.getItem(`hurbie-repos:${key}`)) ?? fallback; } catch { return fallback; } },
-  set(key, value) { try { localStorage.setItem(`hurbie-repos:${key}`, JSON.stringify(value)); } catch { /* storage may be blocked */ } },
+  get(key, fallback) { try { return JSON.parse(localStorage.getItem(`hurbie:${key}`)) ?? fallback; } catch { return fallback; } },
+  set(key, value) { try { localStorage.setItem(`hurbie:${key}`, JSON.stringify(value)); } catch { /* storage may be blocked */ } },
 };
 
 export class Panel {
   init(cx) {
     this.w = null; this.state = "loading"; this.error = null;
     // A command left in the shared store by an earlier session must not run again.
-    this.cmdSeen = shared("hurbie-repos.cmd")?.at;
+    this.cmdSeen = shared("hurbie.cmd")?.at;
     this.groupBy = store.get("groupBy", "area");
     this.attentionOnly = store.get("attentionOnly", false);
     this.closedAreas = new Set(store.get("closedAreas", [])); this.openedAreas = new Set(store.get("openedAreas", []));
@@ -40,13 +41,14 @@ export class Panel {
     });
     this.busy = new Set(); this.seen = null;
     this.query = "";
-    this.stackClosed = store.get("stackClosed", false);
-    this.chosen = store.get("context", null); this.running = []; this.runningAt = 0;
+    this.stackClosed = store.get("stackClosed", false); this.reposFolded = store.get("reposFolded", false);
+    this.chosen = store.get("context", null); this.height = 0;
+    this.stack = new Contexts(); this.stack.init(cx);
     this.filterInput = InputState.new({ placeholder: "Search repos" });
     this.filterInput.on("change", (_e, cx) => { this.query = this.filterInput.value().trim().toLowerCase(); cx.notify(); });
     this.handle = cx.focus_handle();
     if (checking()) return;
-    this.reload(cx); this.loadRunning(cx);
+    this.reload(cx);
     cx.timer.every(OPEN_POLL_MS, (cx) => this.tick(cx));
   }
 
@@ -62,24 +64,6 @@ export class Panel {
   // The context the shown workspace belongs to: hurbie_contexts/<name>/…
   contextName() { return /\/hurbie_contexts\/([^/]+)\//.exec(`${this.w?.ws ?? ""}/`)?.[1] ?? null; }
 
-  // Contexts whose container is up: their names are hurbie_<context>_<id>_<stack>-1.
-  loadRunning(cx) {
-    if (this.runningBusy) return;
-    this.runningBusy = true;
-    exec("bash", ["-c", "docker ps --format '{{.Names}}'"], { timeout: 15000 }).then((r) => {
-      const names = r.code === 0 ? r.stdout.split("\n").map((n) => /^hurbie_(.+?)_[0-9a-f]{12}_/.exec(n)?.[1]).filter(Boolean) : [];
-      this.running = [...new Set(names)].sort();
-    }).catch(() => {}).finally(() => { this.runningBusy = false; this.runningAt = Date.now(); cx.notify(); });
-  }
-
-  contextMenu(cx) {
-    this.loadRunning(cx);
-    const current = this.contextName(), names = [...new Set([...this.running, ...(current ? [current] : [])])].sort();
-    const items = names.map((n) => ({ label: `${n}${this.running.includes(n) ? "" : "  (not running)"}`, icon: n === current ? GRAPH("check") : "repos", run: { type: "context", name: n } }));
-    if (!items.length) items.push({ label: "No hurbie container is running", icon: "repos", run: { type: "context", name: current } });
-    items.push({ separator: true }, { label: "Follow the active space", icon: GRAPH("refresh"), run: { type: "context", name: null } });
-    this.openMenu(items);
-  }
   own() { return shared("hurbie-repos.own") || this.w?.manifestOwn?.own || null; }
   ctx() {
     return { own: this.own(), ws: this.w.ws, stackDir: this.w.stack?.dir ?? null,
@@ -141,7 +125,6 @@ export class Panel {
     if (!this.w || window()?.active === false) return;
     const folder = this.folder();
     if (folder && folder !== this.folderAt) { this.resetStates(); this.reload(cx); return; }
-    if (Date.now() - this.runningAt > 15000) this.loadRunning(cx);
     if (this.pipes && this.pipes.anyActive() && Date.now() - this.pipesAt >= PIPE_POLL) this.loadPipes(cx);
     const openDirs = allRepos(this.w).filter((r) => this.isOpen(r)).map((r) => r.dir);
     if (openDirs.length && !this.busy.size) this.refreshRepos(openDirs, cx);
@@ -150,7 +133,7 @@ export class Panel {
 
   // Another copy of the panel, a menu or a dialog changed a repo.
   checkShared(cx) {
-    const c = shared("hurbie-repos.changed");
+    const c = shared("hurbie.changed");
     if (!c || c.at === this.seen) return;
     this.seen = c.at;
     if (this.w) this.refreshRepos(c.dirs === "all" ? "all" : (c.dirs ?? []).filter(Boolean), cx);
@@ -158,18 +141,23 @@ export class Panel {
 
   // A choice made in a menu popup: it can only reach the panel through a shared value.
   checkCommand(cx) {
-    const c = shared("hurbie-repos.cmd");
+    const c = shared("hurbie.cmd");
     if (!c || c.at === this.cmdSeen) return;
     this.cmdSeen = c.at;
-    if (c.type === "context") {
-      this.chosen = c.name ?? null; store.set("context", this.chosen);
-      this.resetStates(); this.w = null; this.state = "loading"; this.reload(cx);
-    } else if (c.type === "group") {
+    if (c.type === "context") this.selectContext(c.name ?? null, cx);
+    else if (c.type === "group") {
       this.groupBy = c.value; store.set("groupBy", this.groupBy);
     } else if (c.type === "mode") {
       if (c.mode === "push") this.commit(c.dir, "smart", cx, true);
       else { this.repoState(c.dir).mode = c.mode; this.commit(c.dir, c.mode, cx); }
     }
+  }
+
+  // A context picked in the Contexts section, or null to follow the active space.
+  selectContext(name, cx) {
+    if (name === this.chosen) return;
+    this.chosen = name; store.set("context", name);
+    this.resetStates(); this.w = null; this.state = "loading"; this.reload(cx);
   }
 
   find(dir) { return allRepos(this.w).find((r) => r.dir === dir); }
@@ -340,7 +328,7 @@ export class Panel {
     return items;
   }
 
-  openMenu(items) { openOverlay({ mod: "hurbie-repos", kind: "popup", at: "pointer", width: 330, height: items.reduce((n, i) => n + (i.separator ? 9 : 30), 10), props: { role: "menu", items } }); }
+  openMenu(items) { openOverlay({ mod: "hurbie", kind: "popup", at: "pointer", width: 330, height: items.reduce((n, i) => n + (i.separator ? 9 : 30), 10), props: { role: "menu", items } }); }
 
   titleMenu() {
     const items = [
@@ -430,7 +418,7 @@ export class Panel {
       .when(tracksBase(r), (e) => e.child(this.badge(t, `tracks ${s.upstream}`, t.ansi1)))
       .when((sync || s?.ahead || s?.behind) && !this.busy.has(r.dir), (e) => e.child(h_flex().id(`sync-${r.dir}`).h(20).px(6).gap(4).items_center().rounded(5).text_size(11).text_color(t.foreground).cursor_pointer().hover((st) => st.bg(t.raised)).tooltip(`Sync with the remote: pull ${s?.behind ?? 0}, push ${s?.ahead ?? 0}`)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .on_click((_e, cx) => { cx.stop_propagation(); this.act({ type: "sync", repo: slim(r) }, cx, { reopen: false }); }).child(svg("mods/hurbie-repos/icons/refresh.svg").size(13).flex_none())
+        .on_click((_e, cx) => { cx.stop_propagation(); this.act({ type: "sync", repo: slim(r) }, cx, { reopen: false }); }).child(svg("mods/hurbie/icons/refresh.svg").size(13).flex_none())
         .when(Boolean(s?.ahead || s?.behind), (e2) => e2.child(div().child(`${s.behind ?? 0}↓ ${s.ahead ?? 0}↑`)))))
       .when(this.busy.has(r.dir), (e) => e.child(div().text_size(10.5).text_color(t.dim).child("working…")))
       .child(h_flex().id(`more-${r.dir}`).size(22).flex_none().items_center().justify_center().rounded(5).cursor_pointer().text_color(t.muted).hover((st) => st.bg(t.raised)).tooltip("More actions")
@@ -454,7 +442,7 @@ export class Panel {
         .when(on, (e) => e.bg(t.selected)).hover((st) => st.bg(t.hover)).on_click((_e, cx) => this.pickFile(r, f, cx))
         .child(div().min_w(0).truncate().flex_1().text_color(t.foreground).child(f.name))
         .when(f.kind !== "deleted", (e) => e.child(tiny(`fo-${f.group}-${f.path}`, svg(icon("go-to-file")).size(14).flex_none(), "Open file", () => this.openInViewer(r, f))))
-        .when(f.group !== "staged", (e) => e.child(tiny(`fd-${f.group}-${f.path}`, svg("mods/hurbie-repos/icons/reset.svg").size(14).flex_none(), "Discard changes", (cx) => this.filesOp(r, "discard", [f], cx))))
+        .when(f.group !== "staged", (e) => e.child(tiny(`fd-${f.group}-${f.path}`, svg("mods/hurbie/icons/reset.svg").size(14).flex_none(), "Discard changes", (cx) => this.filesOp(r, "discard", [f], cx))))
         .child(tiny(`fs-${f.group}-${f.path}`, svg(f.group === "staged" ? "mods/workspace-chrome/minus.svg" : "mods/sidebar/icons/plus.svg").size(18).flex_none(), f.group === "staged" ? "Unstage" : "Stage", (cx) => this.filesOp(r, f.group === "staged" ? "unstage" : "stage", [f], cx), true))
         .child(div().w(16).h(24).flex_none().flex().items_center().justify_center().text_size(13).font_semibold().text_color(tone).child(f.letter));
     };
@@ -618,15 +606,15 @@ export class Panel {
   render(cx) {
     this.checkShared(cx);
     this.checkCommand(cx);
-    const t = theme(), repos = this.w ? allRepos(this.w) : [];
-    const changed = repos.filter(dirty).length;
+    const t = theme();
     const iconBtn = (id, name, onClick, active, label) => h_flex().id(id).size(26).flex_none().items_center().justify_center().rounded(6).cursor_pointer().text_color(active ? t.accent : t.muted)
       .when(active, (e) => e.bg(t.selected)).hover((st) => st.bg(t.hover)).on_click(onClick).child(svg(name).size(14));
-    return v_flex().id("hurbie-repos").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(12.5).track_focus(this.handle)
+    const context = this.contextName();
+    return v_flex().id("hurbie").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(12.5).track_focus(this.handle)
+      .on_size_change((size, cx) => { if (Math.abs(size.height - this.height) > 1) { this.height = size.height; cx.notify(); } })
       .on_key_down((e, cx) => { if (e.key === "escape" && this.w) { for (const r of allRepos(this.w)) if (this.isOpen(r)) this.toggled.set(r.dir, false); cx.notify(); } })
       .child(h_flex().h(42).flex_none().px(12).gap(6).items_center().border_b(1).border_color(t.border)
-        .child(div().font_semibold().child("Hurbie repos"))
-        .when(changed > 0, (e) => e.child(div().text_size(10.5).text_color(t.blocked).child(`●${changed} with changes`)))
+        .child(div().font_semibold().child("Hurbie"))
         .when(this.pipes?.state === "notoken", (e) => e.child(div().text_size(10.5).text_color(t.dim).child("no GitLab token")))
         .when(this.pipes?.state === "refused", (e) => e.child(div().text_size(10.5).text_color(t.ansi3).child("GitLab token refused")))
         .when(Boolean(this.fetching), (e) => e.child(div().text_size(10.5).text_color(t.dim).child(`fetching ${this.fetching.done}/${this.fetching.total}`)))
@@ -634,20 +622,29 @@ export class Panel {
         .child(iconBtn("hr-fetch", icon("cloud-download"), (_e, cx) => this.fetchAll(cx), !!this.fetching))
         .child(iconBtn("hr-refresh", GRAPH("refresh"), (_e, cx) => this.reload(cx), this.loading))
         .child(iconBtn("hr-settings", GRAPH("settings"), () => this.openMenu(this.titleMenu()), false)))
-      .child(h_flex().flex_none().mx(10).mt(6).gap(8).items_center()
-        .child(h_flex().id("hr-context").flex_1().min_w(0).h(30).px(9).gap(7).items_center().rounded(8).border_1().border_color(t.border).cursor_pointer().hover((st) => st.bg(t.hover))
-        .on_click((_e, cx) => this.contextMenu(cx))
-        .child(div().text_size(10.5).text_color(t.dim).child("Context"))
-        .child(div().flex_1().min_w(0).truncate().font_semibold().text_color(t.foreground).child(this.contextName() ?? (this.state === "loading" ? "…" : "none")))
-        .when(!this.chosen, (e) => e.child(div().text_size(10.5).text_color(t.dim).child("follows space")))
-        .when(Boolean(this.contextName()) && this.runningAt > 0 && !this.running.includes(this.contextName()), (e) => e.child(div().text_size(10.5).text_color(t.ansi3).child("not running")))
-        .child(svg(CHEVRON(true)).size(12).flex_none().text_color(t.muted)))
-        .child(div().flex_none().text_size(11).text_color(t.dim).child("Group by:"))
-        .child(h_flex().id("hr-group").flex_none().h(30).px(9).gap(6).items_center().rounded(8).border_1().border_color(t.border).cursor_pointer().hover((st) => st.bg(t.hover)).text_size(12)
-          .on_click(() => this.openMenu([["area", "Area"], ["feature", "Feature"]].map(([value, label]) => ({ label, icon: null, selected: this.groupBy === value, run: { type: "group", value } }))))
+      // The contexts take at most half the panel when unfolded; the repos keep the rest.
+      .child(this.stack.section(cx, {
+        // With the repos folded, the contexts can take the whole panel.
+        selected: context, following: !this.chosen, maxHeight: Math.max(160, Math.round(this.reposFolded ? this.height - 120 : this.height * 0.5)),
+        onSelect: (name, cx) => this.selectContext(name, cx),
+        onFollow: (cx) => this.selectContext(null, cx),
+      }))
+      .child(h_flex().id("hr-head").h(36).flex_none().pl(8).pr(10).gap(6).items_center().cursor_pointer().bg(t.chrome).hover((st) => st.bg(t.hover)).border_b(1).border_color(t.border)
+        .tooltip(this.reposFolded ? "Show the repos" : "Hide the repos")
+        .on_click((_e, cx) => { this.reposFolded = !this.reposFolded; store.set("reposFolded", this.reposFolded); cx.notify(); })
+        .child(svg(CHEVRON(!this.reposFolded)).size(12).flex_none().text_color(t.muted))
+        .child(div().text_size(13).font_semibold().text_color(t.foreground).child("Repos"))
+        .child(div().min_w(0).truncate().text_size(12).text_color(t.foreground).child(context ?? (this.state === "loading" ? "…" : "no context")))
+        .when(!this.chosen, (e) => e.child(div().flex_none().text_size(10.5).text_color(t.dim).child("follows space")))
+        .child(div().flex_1())
+        .child(h_flex().id("hr-group").flex_none().h(24).px(8).gap(5).items_center().rounded(6).border_1().border_color(t.border).cursor_pointer().hover((st) => st.bg(t.hover)).text_size(11.5).tooltip("Group the repos by")
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => { cx.stop_propagation(); this.openMenu([["area", "Area"], ["feature", "Feature"]].map(([value, label]) => ({ label, icon: null, selected: this.groupBy === value, run: { type: "group", value } }))); })
+          .child(div().text_color(t.dim).child("by"))
           .child(div().child(this.groupBy === "feature" ? "feature" : "area"))
           .child(svg(CHEVRON(true)).size(12).flex_none().text_color(t.muted))))
-      .child(h_flex().flex_none().px(10).py(6).gap(8).items_center()
+      // Folded, the repos are only their header line.
+      .when(!this.reposFolded, (e) => e.child(h_flex().flex_none().px(10).pt(8).pb(6).gap(8).items_center()
         .child(div().id("hr-filter").flex_1().min_w(0).h(28).px(9).flex().items_center().rounded(8).border_1().border_color(t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .child(Input.new(this.filterInput).h_full().text_size(12).text_color(t.foreground)))
         .when(this.groupBy !== "feature", (e) => e.child(h_flex().id("hr-attention").flex_none().h(28).px(9).gap(6).items_center().rounded(8).border_1().border_color(this.attentionOnly ? t.accent : t.border).cursor_pointer().text_size(12)
@@ -656,6 +653,6 @@ export class Panel {
           .child(div().child("Needs attention")))))
       .child(div().flex_1().min_h(0).relative()
         .child(v_flex().id("hr-list").absolute().inset_0().overflow_y_scroll().px(6).pb(8).children(this.body(t, cx)))
-        .child(Scrollbar.vertical("hr-list").absolute().inset_0()));
+        .child(Scrollbar.vertical("hr-list").absolute().inset_0())));
   }
 }

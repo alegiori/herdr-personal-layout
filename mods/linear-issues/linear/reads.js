@@ -3,7 +3,7 @@
 import { exec, appHome } from "herdr";
 import { duration } from "../settings.js";
 import { person, searchQuery } from "./model.js";
-import { linearQuery } from "./graphql.js";
+import { linearQuery, PARENT_FIELDS } from "./graphql.js";
 
 const FAVORITES_QUERY =
   "{favorites(first:100){nodes{id type sortOrder issue{id identifier title url updatedAt priority priorityLabel state{id name type color} assignee{id name displayName} team{id key name} project{name url}} project{id name url color icon}}}}";
@@ -14,7 +14,7 @@ const ISSUE_EXTRAS_QUERY =
 
 // What a list row shows beyond the helper's list: parent, sub-issues and blocks.
 const ROW_EXTRAS_QUERY =
-  "query($ids:[ID!]){issues(first:100,filter:{id:{in:$ids}}){nodes{id subIssueSortOrder completedAt canceledAt parent{id} children(first:20){nodes{id state{type}}} relations(first:5){nodes{type relatedIssue{state{type}}}} inverseRelations(first:5){nodes{type issue{state{type}}}}}}}";
+  `query($ids:[ID!]){issues(first:100,filter:{id:{in:$ids}}){nodes{id subIssueSortOrder completedAt canceledAt ${PARENT_FIELDS} children(first:20){nodes{id state{type}}} relations(first:5){nodes{type relatedIssue{state{type}}}} inverseRelations(first:5){nodes{type issue{state{type}}}}}}}`;
 
 // Every team's workflow states, for changing an issue's state straight from a row.
 const TEAM_STATES_QUERY = "{teams(first:50){nodes{id states(first:50){nodes{id name type color position}}}}}";

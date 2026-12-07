@@ -2,7 +2,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme } from "herdr";
-import { linearQuery } from "../linear/graphql.js";
+import { linearQuery, PARENT_FIELDS } from "../linear/graphql.js";
 import { person, stateGroups, timeAgo, workflowOrder } from "../linear/model.js";
 import {
   TEXT,
@@ -67,7 +67,7 @@ const PROJECT_QUERY =
   "query($id:String!){project(id:$id){id name url description content state progress health startDate targetDate createdAt color icon priority priorityLabel status{id name type color} lead{id name displayName} members{nodes{id name displayName}} externalLinks{nodes{id label url}} projectMilestones{nodes{id name targetDate progress sortOrder}} projectUpdates(first:20){nodes{id body health createdAt user{name displayName}}}}}";
 // Every issue in the project, for the Issues tab: its filters, nesting and badges.
 const PROJECT_ISSUES_QUERY =
-  "query($id:String!){project(id:$id){issues(first:150){nodes{id identifier title url updatedAt priority priorityLabel sortOrder subIssueSortOrder state{id name type color} assignee{id name displayName} team{id} parent{id} projectMilestone{id} children(first:20){nodes{id state{type}}} relations(first:5){nodes{type relatedIssue{state{type}}}} inverseRelations(first:5){nodes{type issue{state{type}}}}}}}}";
+  `query($id:String!){project(id:$id){issues(first:150){nodes{id identifier title url updatedAt priority priorityLabel sortOrder subIssueSortOrder state{id name type color} assignee{id name displayName} team{id} ${PARENT_FIELDS} projectMilestone{id} children(first:20){nodes{id state{type}}} relations(first:5){nodes{type relatedIssue{state{type}}}} inverseRelations(first:5){nodes{type issue{state{type}}}}}}}}`;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 // "Jul 21, 2026": the app's JavaScript ignores toLocaleDateString's options.
 const shortDate = (iso) => {
@@ -780,22 +780,37 @@ export const listMethods = {
           t,
         ),
       );
-      if (!open) return;
-      // Sub-issues sit under their parent when both are in this group.
-      const ids = new Set(states.items.map((issue) => issue.id));
-      const draw = (issue, depth) => {
-        list.child(this.projectIssueRow(issue, depth, t));
-        const children = states.items.filter((c) => c.parent?.id === issue.id);
-        children.sort((a, b) => (a.subIssueSortOrder ?? 0) - (b.subIssueSortOrder ?? 0));
-        for (const child of children) draw(child, depth + 1);
-      };
-      for (const issue of states.items) if (!ids.has(issue.parent?.id)) draw(issue, 0);
+      if (open) this.nestedRows(list, states.items, t);
     });
+  },
+
+  // Sub-issues under their parent, as Linear. A parent that isn't in `issues` (another group,
+  // or filtered out) shows dimmed above its sub-issues, where the first of them would be.
+  nestedRows(list, issues, t, shown = null) {
+    const ids = new Set(issues.map((issue) => issue.id));
+    const draw = (issue, depth, context = false) => {
+      list.child(this.projectIssueRow(issue, depth, t, shown, context));
+      const children = issues.filter((c) => c.parent?.id === issue.id);
+      children.sort((a, b) => (a.subIssueSortOrder ?? 0) - (b.subIssueSortOrder ?? 0));
+      for (const child of children) draw(child, depth + 1);
+    };
+    const placed = new Set();
+    for (const issue of issues) {
+      const parent = issue.parent;
+      if (ids.has(parent?.id)) continue;
+      // Without the parent's title (not read yet), the sub-issue stands alone.
+      if (!parent?.title) draw(issue, 0);
+      else if (!placed.has(parent.id)) {
+        placed.add(parent.id);
+        draw(parent, 0, true);
+      }
+    }
   },
 
   // Priority, state, title, then what blocks it, what it blocks, its sub-issues and who has it.
   // `shown` (a Set of property ids) picks what a My issues row carries; without it, Linear's defaults.
-  projectIssueRow(issue, depth, t, shown = null) {
+  // `context` dims a parent shown only to hold its sub-issues.
+  projectIssueRow(issue, depth, t, shown = null, context = false) {
     const has = (property) => !shown || shown.has(property);
     const children = issue.children?.nodes ?? [];
     const childrenDone = children.filter((c) => ["completed", "canceled"].includes(c.state?.type)).length;
@@ -813,6 +828,7 @@ export const listMethods = {
       .gap(8)
       .items_center()
       .rounded(7)
+      .when(context, (el) => el.opacity(0.5))
       .cursor_pointer()
       .hover((s) => s.bg(t.hover))
       .tooltip(issue.identifier)
