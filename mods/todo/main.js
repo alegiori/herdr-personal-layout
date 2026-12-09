@@ -23,6 +23,9 @@ class Todo extends View {
     this.adding = null;
     this.newTask = InputState.new({ placeholder: "Title" });
     this.newTask.on("submit", (_e, cx) => this.addTask(cx));
+    this.creatingList = false;
+    this.newList = InputState.new({ placeholder: "List name" });
+    this.newList.on("submit", (_e, cx) => this.createList(cx));
     this.initDetail(cx);
     if (checking()) return;
     this.load(cx);
@@ -137,6 +140,39 @@ class Todo extends View {
         Object.assign(draft, await this.google.add(list.id, title));
       } catch (e) {
         list.tasks = list.tasks.filter((t) => t !== draft);
+        this.error = e.message ?? String(e);
+      }
+      cx.notify();
+    });
+  }
+
+  startNewList(cx) {
+    this.creatingList = true;
+    this.newList.set_value("");
+    this.newList.focus();
+    cx.notify();
+  }
+
+  stopNewList(cx) {
+    this.creatingList = false;
+    this.newList.blur();
+    cx.notify();
+  }
+
+  // Shown last straight away, as Google will place it; tasks can be added once it's saved.
+  createList(cx) {
+    const title = this.newList.value().trim();
+    if (!title) return this.stopNewList(cx);
+    const draft = { id: `new-list-${Date.now()}`, title, tasks: [] };
+    this.lists.push(draft);
+    this.stopNewList(cx);
+    cx.spawn(async (cx) => {
+      try {
+        const saved = await this.google.createList(title);
+        draft.id = saved.id;
+        draft.title = saved.title ?? title;
+      } catch (e) {
+        this.lists = this.lists.filter((l) => l !== draft);
         this.error = e.message ?? String(e);
       }
       cx.notify();
@@ -395,6 +431,7 @@ class Todo extends View {
         .child(Icon(open ? "chevron-down" : "chevron-right", 16).text_color(t.muted)),
     );
     if (!open) return card;
+    if (list.id.startsWith("new-list-")) return card.child(div().px(16).py(8).text_size(13).text_color(t.muted).child("Creating the list…"));
     card.child(this.addRow(list, t));
     for (const task of top) {
       card.child(this.taskRow(list, task, 0, t));
@@ -422,6 +459,44 @@ class Todo extends View {
       if (completedOpen) for (const task of completed) card.child(this.taskRow(list, task, 0, t));
     }
     return card;
+  }
+
+  // "Create new list" under the lists, or the field to name one.
+  newListRow(t) {
+    const m = material();
+    if (this.creatingList)
+      return h_flex()
+        .id("todo-new-list")
+        .flex_none()
+        .h(48)
+        .px(12)
+        .gap(12)
+        .items_center()
+        .rounded(16)
+        .bg(t.raised)
+        .on_key_down((event, cx) => {
+          if (event.keystroke !== "escape") return;
+          cx.stop_propagation();
+          this.stopNewList(cx);
+        })
+        .child(Icon("circle-plus", 20).text_color(t.muted))
+        .child(Input.new(this.newList).flex_1().text_size(16));
+    return h_flex()
+      .id("todo-create-list")
+      .flex_none()
+      .h(48)
+      .px(12)
+      .gap(12)
+      .items_center()
+      .rounded(16)
+      .text_size(14)
+      .font_medium()
+      .text_color(m.primary)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => this.startNewList(cx))
+      .child(Icon("circle-plus", 20))
+      .child("Create new list");
   }
 
   render() {
@@ -454,7 +529,8 @@ class Todo extends View {
         .pb(12)
         .gap(12)
         .when(!this.lists.length, (el) => el.child(this.message("No task lists.")))
-        .children(this.lists.map((list) => this.listSection(list, t))),
+        .children(this.lists.map((list) => this.listSection(list, t)))
+        .child(this.newListRow(t)),
     );
   }
 }

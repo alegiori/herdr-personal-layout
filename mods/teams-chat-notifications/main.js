@@ -382,14 +382,32 @@ export default class TeamsChats extends View {
   render() {
     const t = theme();
     const conversations = this.conversations();
+    // Same card header as the other panel mods (Notes, Hurbie).
     const header = h_flex()
-      .px(16)
-      .h(48)
+      .h(42)
       .flex_none()
+      .px(14)
+      .gap(8)
       .items_center()
-      .gap(4)
-      .child(div().flex_1().text_size(18).font_bold().child("Chat"))
-      .child(this.button("teams-open-app", "Open Teams", () => this.open(TEAMS_URL), t, true));
+      .border_b(1)
+      .border_color(t.border)
+      .child(div().flex_1().font_semibold().child("Teams"))
+      .child(
+        h_flex()
+          .id("teams-open-app")
+          .h(28)
+          .px(10)
+          .items_center()
+          .rounded(7)
+          .bg(t.solid)
+          .text_color(t.solid_foreground)
+          .text_size(12)
+          .font_medium()
+          .cursor_pointer()
+          .hover((s) => s.opacity(0.88))
+          .on_click(() => this.open(TEAMS_URL))
+          .child("Open Teams"),
+      );
     const body = v_flex().id("teams-list").flex_1().min_h(0).overflow_y_scrollbar().px(4).pb(8);
     body.child(this.sectionTitle("Pinned", t, this.iconButton("teams-pin-add", "plus", "Pin a chat", (cx) => this.startPin(null, cx), t)));
     if (this.pinning) body.child(this.pinForm(t));
@@ -414,6 +432,18 @@ export default class TeamsChats extends View {
           .child("New messages appear here when Teams shows a desktop notification. Keep Teams open, with notifications allowed."),
       );
     body.children(conversations.map((c) => this.conversationRow(c, t)));
-    return v_flex().size_full().bg(t.surface).text_color(t.foreground).child(header).child(body);
+    return v_flex()
+      .id("teams")
+      .size_full()
+      .min_h(0)
+      .rounded(10)
+      .overflow_hidden()
+      .bg(t.background)
+      .border_1()
+      .border_color(t.border)
+      .text_color(t.foreground)
+      .text_size(13)
+      .child(header)
+      .child(body);
   }
 }

@@ -153,6 +153,20 @@
                       }
                     },
                     {
+                      "id": "qrspi",
+                      "label": "QRSPI",
+                      "icon": "mods/qrspi/icons/qrspi.svg",
+                      "when": {
+                        "node": "qrspi"
+                      },
+                      "action": {
+                        "type": "panel",
+                        "container": "panel",
+                        "stack": "panel-body",
+                        "target": "qrspi"
+                      }
+                    },
+                    {
                       "id": "notes",
                       "label": "Notes",
                       "icon": "mods/quick-notes/notes.svg",
@@ -270,6 +284,16 @@
                       "type": "block",
                       "content": {
                         "mod": "hurbie"
+                      }
+                    },
+                    {
+                      "id": "qrspi",
+                      "type": "block",
+                      "content": {
+                        "mod": "qrspi",
+                        "props": {
+                          "docked": 1
+                        }
                       }
                     },
                     {

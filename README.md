@@ -8,8 +8,10 @@ A dark, ocean-themed [Herdr](https://herdr.dev) window for working on many repos
 
 - **Sidebar:** spaces and agents, with an inbox bell that shows a red dot while an agent is blocked or done.
 - **Top bar:** back and forward arrows, a tab bar, and a toggle for the right-hand panel.
-- **Right panel**, one at a time: Files, Linear issues, Hurbie repos, Notes, Todo (Google Tasks) and Teams chat notifications.
+- **Right panel**, one at a time: Files, Linear issues, Hurbie repos, QRSPI, Notes, Todo (Google Tasks) and Teams chat notifications.
 - **Bottom bar:** workspace status, agent usage limits and Spotify.
+
+The QRSPI panel shows the current task, its artifacts and the next command to send to Claude.
 
 The Hurbie repos panel groups repos by area or feature. It opens a changes card for each repo with pending changes, with stage, discard, commit, sync and merge.
 

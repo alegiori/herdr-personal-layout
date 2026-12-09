@@ -13,14 +13,14 @@ A dark, "ocean" themed Herdr window for working on many repos with coding agents
 
 ## How it behaves
 
-- The panel stack shows one of: Files (`file-browser`), Issues (`linear-issues`, Linear), Repos (`hurbie`), Notes (`quick-notes`), Todo (`todo`, Google Tasks), Teams chat notifications (`teams-chat-notifications`).
+- The panel stack shows one of: Files (`file-browser`), Issues (`linear-issues`, Linear), Repos (`hurbie`), QRSPI task panel (`qrspi`), Notes (`quick-notes`), Todo (`todo`, Google Tasks), Teams chat notifications (`teams-chat-notifications`).
 - The Repos panel groups hurbie repos by area or feature, opens a changes card for every repo with pending changes, and offers stage, discard, commit, sync and merge.
 - The sidebar's bell button opens the agent inbox (`huntaway-inbox`, if installed) and shows a red dot while an agent is blocked or done.
 
 ## Built from
 
 - Layout: `layouts/Personal.json`, cloned from Herdr's `main` layout (0.1.18). Theme: `themes/ocean.json`.
-- Mods, all in `mods/`: `back-and-forward` (PostHog, MIT), `file-browser`, `sidebar`, `better-tabs`, `linear-issues`, `hurbie`, `quick-notes`, `todo`, `spotify-mpris` (Jeff Arese, MIT), `teams-chat-notifications`, `usage-limits`.
+- Mods, all in `mods/`: `back-and-forward` (PostHog, MIT), `file-browser`, `sidebar`, `better-tabs`, `linear-issues`, `hurbie`, `qrspi`, `quick-notes`, `todo`, `spotify-mpris` (Jeff Arese, MIT), `teams-chat-notifications`, `usage-limits`.
 - Shipped Herdr mods used and not included: `workspace-chrome`, `workspace-status`, `pane`.
 
 ## Watch out

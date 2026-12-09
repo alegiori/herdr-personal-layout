@@ -82,6 +82,11 @@ export class Google {
     return this.pages("/users/@me/lists");
   }
 
+  // A new task list, which the app shows after the existing ones.
+  createList(title) {
+    return this.call("/users/@me/lists", { method: "POST", body: { title } });
+  }
+
   // Completed and hidden (cleared) ones too, as the app's Completed section shows them.
   tasks(listId) {
     return this.pages(`/lists/${encodeURIComponent(listId)}/tasks?showCompleted=true&showHidden=true`);
