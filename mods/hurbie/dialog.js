@@ -79,18 +79,33 @@ export class Dialog {
 
   renderBranches(t, cx) {
     const q = (this.values.filter ?? "").toLowerCase(), b = this.branches;
-    const match = (n) => !q || n.toLowerCase().includes(q);
-    const row = (name, remote) => h_flex().id(`hb-${remote ? "r" : "l"}-${name}`).h(28).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
-      .when(name === this.spec.current, (e) => e.bg(t.selected)).on_click((_e, cx) => this.pickBranch(name, cx, remote))
-      .child(svg(icon("mods/hurbie/icons/branch.svg")).size(13).flex_none().text_color(remote ? t.dim : t.muted))
-      .child(div().flex_1().min_w(0).truncate().text_color(remote ? t.muted : t.foreground).child(name))
-      .when(remote, (e) => e.child(div().text_size(10.5).text_color(t.dim).child("origin")))
-      .when(name === this.spec.current, (e) => e.child(div().text_size(10.5).text_color(t.dim).child("current")));
+    const match = (x) => !q || x.name.toLowerCase().includes(q);
+    // Two lines, as in VS Code: the name and when, then author • hash • subject.
+    const row = (x, remote) => {
+      const current = !remote && x.name === this.spec.current;
+      const sync = x.tracked && (x.ahead || x.behind) ? `${x.behind}↓ ${x.ahead}↑ • ` : "";
+      return v_flex().id(`hb-${remote ? "r" : "l"}-${x.name}`).flex_none().px(8).py(5).gap(2).rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
+        .when(current, (e) => e.bg(t.selected)).on_click((_e, cx) => this.pickBranch(x.name, cx, remote))
+        .child(h_flex().gap(8).items_center()
+          .child(svg(icon(remote ? "mods/hurbie/icons/cloud.svg" : "mods/hurbie/icons/branch.svg")).size(13).flex_none().text_color(remote ? t.dim : t.muted))
+          .child(div().min_w(0).flex_shrink_1().truncate().text_color(remote ? t.muted : t.foreground).child(remote ? `origin/${x.name}` : x.name))
+          .child(div().flex_none().text_size(11).text_color(t.dim).child(`${sync}${x.when}`))
+          .when(current, (e) => e.child(div().flex_1()).child(div().flex_none().text_size(10.5).text_color(t.dim).child("current"))))
+        .child(div().pl(21).truncate().text_size(11).text_color(t.dim).child(`${x.author} • ${x.hash} • ${x.subject}`));
+    };
+    // A line above each group, its name on the right.
+    const group = (label, list, remote) => list.length ? [
+      h_flex().h(22).flex_none().mt(4).px(8).items_center().border_t_1().border_color(t.border).child(div().flex_1()).child(div().text_size(10.5).text_color(t.dim).child(label)),
+      ...list.map((x) => row(x, remote)),
+    ] : [];
+    const local = b?.local.filter(match) ?? [], remote = b?.remote.filter(match) ?? [];
     return v_flex().flex_1().min_h(0).gap(4)
       .when(!this.spec.pick, (e) => e.child(h_flex().id("hb-new").h(30).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().text_color(t.accent).hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.newBranch(cx))
         .child(svg(icon("mods/hurbie/icons/plus.svg")).size(13).flex_none()).child(div().child("Create new branch…"))))
       .child(v_flex().id("hb-list").flex_1().min_h(0).overflow_y_scroll()
-        .children(b ? [...b.local.filter(match).map((n) => row(n, false)), ...b.remote.filter(match).map((n) => row(n, true))] : [div().p(8).text_color(t.dim).child("Loading branches…")]));
+        .children(!b ? [div().p(8).text_color(t.dim).child("Loading branches…")]
+          : !local.length && !remote.length ? [div().p(8).text_color(t.dim).child("No matching branch")]
+          : [...group("branches", local, false), ...group("remote branches", remote, true)]));
   }
 
   render(cx) {

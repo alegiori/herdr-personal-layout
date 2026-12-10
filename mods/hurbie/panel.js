@@ -7,15 +7,14 @@ import { discover, allRepos, loadStatus, loadFiles, loadDiff, refOf, dirty, unsy
 import { Contexts } from "./stack.js";
 import { featureGroups, gitlabWebUrl, isProtected } from "./rules.js";
 import { perform, slim } from "./ops.js";
-import { Pipelines, POLL as PIPE_POLL, ACTIVE } from "./pipelines.js";
+import { Pipelines, POLL as PIPE_POLL } from "./pipelines.js";
 import { openDialog, icon, perform_and_report } from "./menu.js";
 
 const POLL_MS = 60000, OPEN_POLL_MS = 5000, CONCURRENCY = 6;
 const GRAPH = (name) => `mods/hurbie/icons/${name}.svg`;
 const CHEVRON = (open) => `mods/sidebar/icons/chevron-${open ? "down" : "right"}.svg`;
-// GitLab pipeline status → glyph and colour name of the theme.
-const PIPE = { success: ["✓", "ansi2"], failed: ["✕", "ansi1"], running: ["◔", "ansi3"], pending: ["◔", "ansi3"], created: ["○", "dim"], waiting_for_resource: ["○", "dim"],
-  preparing: ["◔", "ansi3"], scheduled: ["○", "dim"], canceled: ["⊘", "dim"], canceling: ["⊘", "dim"], skipped: ["⊘", "dim"], manual: ["▷", "dim"] };
+// The theme has no orange: the ⚠ on a repo row uses this one.
+const WARNING_ORANGE = "#f0883e";
 const COMMIT_MODES = [["smart", "Commit"], ["staged", "Commit Staged"], ["all", "Commit All"], ["tracked", "Commit All (Tracked)"], ["amend", "Commit (Amend)"]];
 
 const store = {
@@ -298,12 +297,17 @@ export class Panel {
 
   // ---- menus
 
+  // The branch picker: local and origin branches, filter, new branch.
+  branchesSpec(r) {
+    return { kind: "branches", title: `${r.name} · ${refOf(r)}`, repo: slim(r), ctx: this.ctx(), current: r.status?.branch };
+  }
+
   repoItems(r, area) {
     const s = r.status ?? {}, repo = slim(r), ctx = this.ctx(), items = [];
     const a = (label, icon, action, danger) => items.push({ label, icon, action: { ...action, repo, ctx, ...(action.type === "promote" || action.type === "align" ? { refresh: "all" } : {}) }, danger });
     const branch = s.branch;
     a("Switch / create branch…", GRAPH("branch"), { type: "branches" });
-    items.at(-1).run = { type: "dialog", spec: { kind: "branches", title: `${r.name} · ${refOf(r)}`, repo, ctx: this.ctx(), current: branch } };
+    items.at(-1).run = { type: "dialog", spec: this.branchesSpec(r) };
     delete items.at(-1).action;
     items.push({ label: "Merge branch into current…", icon: GRAPH("merge"), run: { type: "dialog", spec: { kind: "branches", pick: "merge", title: `Merge into ${branch ?? r.name}`, repo, ctx: this.ctx(), current: branch } } });
     items.push({ separator: true });
@@ -321,6 +325,8 @@ export class Panel {
     if (r.role === "stack") { /* the stack is the top: nothing above it */ }
     items.push({ separator: true });
     const web = gitlabWebUrl(r.remote);
+    const mr = this.pipes?.of(r)?.mr;
+    if (mr?.url) items.push({ label: `Open merge request !${mr.iid}${mr.draft ? " (draft)" : ""}`, icon: GRAPH("merge"), run: { type: "url", url: mr.url } });
     if (web && branch) items.push({ label: "Open branch on GitLab", icon: GRAPH("cloud"), run: { type: "url", url: `${web}/-/tree/${branch}` } });
     items.push({ label: "Open terminal here", icon: GRAPH("folder"), run: { type: "terminal", folder: r.dir } });
     if (branch) items.push({ label: "Copy branch name", icon: GRAPH("copy"), run: { type: "copy", text: branch } });
@@ -371,16 +377,6 @@ export class Panel {
 
   badge(t, text, color, tip) { return div().px(4).rounded(4).text_size(10.5).text_color(color).flex_none().child(text); }
 
-  // The open merge request's pipeline (else the branch's latest), and its !iid; a click opens it on GitLab.
-  pipeBadge(r, t) {
-    const hit = this.pipes.of(r), p = hit.pipeline, [glyph, tone] = PIPE[p?.status] ?? ["?", "dim"];
-    return h_flex().id(`pipe-${r.dir}`).h(20).px(5).gap(4).flex_none().items_center().rounded(5).cursor_pointer().text_size(10.5).hover((st) => st.bg(t.raised))
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click((_e, cx) => { cx.stop_propagation(); const url = hit.mr?.url ?? p?.url; if (url) cx.open_url(url); })
-      .when(Boolean(p), (e) => e.child(div().text_color(t[tone]).child(glyph)))
-      .when(Boolean(hit.mr), (e) => e.child(div().text_color(hit.mr.draft ? t.dim : t.muted).child(`!${hit.mr.iid}`)));
-  }
-
   repoRow(r, indent, label, t, cx, area, opts = {}) {
     // Pinned by the meta but not cloned: no git state, grey.
     if (r.cloned === false) {
@@ -396,26 +392,38 @@ export class Panel {
     // A single repo that is not in dev mode is grey, the others white.
     const iconColor = s?.changes ? t.ansi3 : r.role !== "stack" && r.role !== "meta" && r.dev === false ? t.dim : t.foreground;
     const sync = syncNeeded(r);
+    const warnings = [
+      s?.nameIssue,
+      s?.behindTarget && `${s.behindTarget} behind ${s.target}`,
+      offPin(r) && `≠ pin ${r.pinned}`,
+      noUpstream(r) && !isProtected(r.role, s?.branch) && "no upstream",
+      tracksBase(r) && `tracks ${s.upstream}`,
+    ].filter(Boolean);
     return h_flex().id(`repo-${r.dir}`).h(28).flex_none().pl(indent).pr(6).gap(7).items_center().rounded(7).cursor_pointer()
       .when(open, (e) => e.bg(t.selected)).hover((st) => st.bg(t.hover))
       .on_click((_e, cx) => { if (canOpen) this.toggleRepo(r, cx); else if (opts.onToggle) opts.onToggle(cx); else cx.notify(); })
       .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.openMenu(this.repoItems(r, area)); })
       .child(div().id(`chev-${r.dir}`).w(12).h(20).flex_none().flex().items_center().justify_center()
-        .when(expandable, (e) => e.on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { cx.stop_propagation(); opts.onToggle(cx); }).child(svg(CHEVRON(opts.chevron === "open")).size(12).text_color(t.muted))))
+        .when(expandable, (e) => e.on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { cx.stop_propagation(); opts.onToggle(cx); }).child(svg(CHEVRON(opts.chevron === "open")).size(12).text_color(t.muted)))
+        // A repo with changes: the chevron shows whether its changes card is open (the row's click toggles it).
+        .when(!expandable && Boolean(canOpen), (e) => e.child(svg(CHEVRON(this.isOpen(r))).size(12).text_color(t.muted))))
       .child(div().id(`icon-${r.dir}`).flex_none().flex().items_center()
         .when(Boolean(s?.changes), (e) => e.tooltip(`${s.changes} change${s.changes === 1 ? "" : "s"}`))
         .child(svg(icon(r.role === "stack" ? "stack" : r.role === "meta" ? "meta" : "package")).size(14).flex_none().text_color(iconColor)))
-      .child(div().min_w(0).truncate().flex_1().text_color(t.foreground).child(label ?? r.name))
+      // The name, then its branch in grey; the warnings fold into one ⚠ that lists them on hover.
+      .child(h_flex().flex_1().min_w(0).gap(6).items_center()
+        .child(div().min_w(0).flex_shrink_1().truncate().text_color(t.foreground).child(label ?? r.name))
+        // The branch opens the picker; with changes left it only says why it can't.
+        .child(div().id(`branch-${r.dir}`).min_w(0).flex_shrink_1().truncate().px(4).rounded(4).text_size(11).text_color(t.muted)
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .when(dirty(r), (e) => e.tooltip("Commit or discard the changes to switch branch").on_click((_e, cx) => cx.stop_propagation()))
+          .when(!dirty(r), (e) => e.cursor_pointer().tooltip("Switch branch").hover((st) => st.bg(t.raised).text_color(t.foreground))
+            .on_click((_e, cx) => { cx.stop_propagation(); openDialog(this.branchesSpec(r)); }))
+          .child(ref))
+        .when(warnings.length > 0, (e) => e.child(div().id(`warn-${r.dir}`).flex_none().text_size(11).text_color(WARNING_ORANGE).tooltip(warnings.join("\n")).child("⚠"))))
       .when(Boolean(s?.error), (e) => e.child(this.badge(t, "git error", t.ansi1)))
       .when(Boolean(s?.operation), (e) => e.child(this.badge(t, s.operation, t.ansi3)))
-      .when(Boolean(s?.nameIssue), (e) => e.child(div().flex_none().text_size(10.5).text_color(t.ansi3).child("⚠")))
-      .child(div().max_w(150).min_w(0).truncate().flex_none().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10.5).text_color(isProtected(r.role, s?.branch) ? t.muted : t.accent).child(ref))
-      .when(Boolean(this.pipes?.of(r)), (e) => e.child(this.pipeBadge(r, t)))
       .when(Boolean(opts.extra), (e) => e.child(opts.extra))
-      .when(Boolean(s?.behindTarget), (e) => e.child(this.badge(t, `${s.behindTarget} behind ${s.target}`, t.ansi3)))
-      .when(offPin(r), (e) => e.child(this.badge(t, `≠ pin ${r.pinned}`, t.ansi3)))
-      .when(noUpstream(r) && !isProtected(r.role, s?.branch), (e) => e.child(this.badge(t, "no upstream", t.dim)))
-      .when(tracksBase(r), (e) => e.child(this.badge(t, `tracks ${s.upstream}`, t.ansi1)))
       .when((sync || s?.ahead || s?.behind) && !this.busy.has(r.dir), (e) => e.child(h_flex().id(`sync-${r.dir}`).h(20).px(6).gap(4).items_center().rounded(5).text_size(11).text_color(t.foreground).cursor_pointer().hover((st) => st.bg(t.raised)).tooltip(`Sync with the remote: pull ${s?.behind ?? 0}, push ${s?.ahead ?? 0}`)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click((_e, cx) => { cx.stop_propagation(); this.act({ type: "sync", repo: slim(r) }, cx, { reopen: false }); }).child(svg("mods/hurbie/icons/refresh.svg").size(13).flex_none())
@@ -488,7 +496,7 @@ export class Panel {
         .when(list.length > 0 && key !== "staged", (e) => e.child(btn(`sa-${r.dir}-${key}`, "Stage all", (_e, cx) => this.filesOp(r, "stage", list, cx), null, "Stage all files in this group"))))
       .children(treeRows(list, key));
     const mode = COMMIT_MODES.find((m) => m[0] === st.mode)[1];
-    return v_flex().flex_none().ml(indent + 40).mr(35).my(6).pl(14).pr(8).pt(10).pb(14).rounded(8).border_1().border_color(t.input).bg(t.background)
+    return v_flex().flex_none().ml(indent + 19).mr(35).my(6).pl(14).pr(8).pt(10).pb(14).rounded(8).border_1().border_color(t.input).bg(t.background)
       .when(Boolean(s.operation), (e) => e.child(h_flex().ml(0).mr(8).my(4).px(10).h(30).gap(8).items_center().rounded(7).bg(t.raised).text_size(11.5)
         .child(div().flex_1().text_color(t.ansi3).child(`${s.operation} in progress`))
         .child(btn(`op-continue-${r.dir}`, "Continue", (_e, cx) => this.act({ type: "operation", op: s.operation, verb: "continue", repo: slim(r) }, cx), null, `Continue the ${s.operation}`))
@@ -519,24 +527,11 @@ export class Panel {
         }))));
   }
 
-  // The area's pipelines in one glyph: any failed, else any running, else all passed; with the count of open merge requests.
-  areaPipeline(repos) {
-    if (!this.pipes) return null;
-    const hits = repos.map((r) => this.pipes.of(r)).filter(Boolean), states = hits.map((h) => h.pipeline?.status).filter(Boolean), mrs = hits.filter((h) => h.mr).length;
-    if (!states.length && !mrs) return null;
-    const worst = states.includes("failed") ? "failed" : states.some((x) => ACTIVE.has(x)) ? "running" : states.every((x) => x === "success") ? "success" : states.find((x) => x !== "success" && x !== "skipped") ?? "skipped";
-    const [glyph, tone] = PIPE[worst] ?? ["?", "dim"];
-    return (t) => h_flex().flex_none().gap(4).items_center().text_size(10.5)
-      .when(states.length > 0, (e) => e.child(div().text_color(t[tone]).child(glyph)))
-      .when(mrs > 0, (e) => e.child(div().text_color(t.muted).child(`${mrs} MR${mrs === 1 ? "" : "s"}`)));
-  }
-
-  // What a closed meta shows of its packages: pipelines, changes, unsynced.
+  // What a closed meta shows of its packages: changes, unsynced.
   closedSummary(packages, t) {
-    const pipe = this.areaPipeline(packages), changes = packages.reduce((n, r) => n + (r.status?.changes ?? 0), 0);
-    if (!pipe && !changes && !packages.some(unsynced)) return null;
+    const changes = packages.reduce((n, r) => n + (r.status?.changes ?? 0), 0);
+    if (!changes && !packages.some(unsynced)) return null;
     return h_flex().flex_none().gap(6).items_center()
-      .when(Boolean(pipe), (e) => e.child(pipe(t)))
       .when(changes > 0, (e) => e.child(this.badge(t, `●${changes}`, t.blocked)))
       .when(packages.some(unsynced), (e) => e.child(this.badge(t, "↕", t.ansi2)));
   }

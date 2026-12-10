@@ -10,8 +10,8 @@ export const icon = (name) => (name.includes("/") ? name : `mods/hurbie/icons/${
 
 export function openDialog(spec) {
   const rows = (spec.fields?.length ?? 0) + (spec.checks?.length ?? 0), lines = (spec.detail ?? "").split("\n").length;
-  const height = spec.kind === "branches" ? 440 : Math.min(560, 150 + rows * 70 + lines * 18 + (spec.checks?.length ?? 0) * 12);
-  openOverlay({ mod: "hurbie", kind: "dialog", width: 460, height, props: { role: "dialog", spec } });
+  const height = spec.kind === "branches" ? 560 : Math.min(560, 150 + rows * 70 + lines * 18 + (spec.checks?.length ?? 0) * 12);
+  openOverlay({ mod: "hurbie", kind: "dialog", width: spec.kind === "branches" ? 620 : 460, height, props: { role: "dialog", spec } });
 }
 
 // Runs an action and tells the person: done, or the dialog that asks the next thing.

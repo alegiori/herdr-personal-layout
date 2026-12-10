@@ -101,11 +101,19 @@ async function pushRepo(action) {
 
 // ---- branches
 
+// Each branch with its last commit, newest first: name, when, author, short hash, subject; local ones also ahead/behind their upstream.
+const BRANCH_FORMAT = ["%(refname:short)", "%(committerdate:relative)", "%(authorname)", "%(objectname:short)", "%(subject)", "%(upstream:track,nobracket)"].join("%1f");
+const count = (track, word) => Number(new RegExp(`${word} (\\d+)`).exec(track)?.[1] ?? 0);
+
 export const branchList = async (dir) => {
-  const names = async (ref) => (await git(dir, ["for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", ref])).split("\n").filter(Boolean);
-  const local = await names("refs/heads");
-  const remote = (await names("refs/remotes/origin")).filter((b) => b !== "origin/HEAD" && b !== "origin").map((b) => b.slice(7));
-  return { local, remote: remote.filter((b) => !local.includes(b)) };
+  const refs = async (ref) => (await git(dir, ["for-each-ref", "--sort=-committerdate", `--format=${BRANCH_FORMAT}`, ref])).split("\n").filter(Boolean).map((line) => {
+    const [name, when, author, hash, subject, track = ""] = line.split("\x1f");
+    return { name, when, author, hash, subject, ahead: count(track, "ahead"), behind: count(track, "behind"), tracked: track !== "" };
+  });
+  const local = await refs("refs/heads");
+  const remote = (await refs("refs/remotes/origin")).filter((b) => b.name !== "origin/HEAD" && b.name !== "origin").map((b) => ({ ...b, name: b.name.slice(7) }));
+  const localNames = new Set(local.map((b) => b.name));
+  return { local, remote: remote.filter((b) => !localNames.has(b.name)) };
 };
 
 // The prefix and base a new branch of this repo follows.
