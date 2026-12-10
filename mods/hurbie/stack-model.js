@@ -80,6 +80,9 @@ for meta_path in glob.glob(f"{STATE}/contexts/*/meta.json"):
         "areas": [{"name": k, "dependsOn": (v or {}).get("depends_on") or []} for k, v in (sto.get("areas") or {}).items()],
         "groups": {k: (v or {}).get("members") or [] for k, v in (sto.get("groups") or {}).items()},
         "repos": list((sto.get("repos") or {}).keys()),
+        # Components with a dev-mode setup (HURBIE_DEV_MODE_* env), like platform_parameters.
+        "platform": [k for k, v in (sto.get("components") or {}).items()
+                     if any(e.startswith("HURBIE_DEV_MODE_") for e in ((v or {}).get("env") or {}))],
         "settings": settings,
     })
 
@@ -164,5 +167,6 @@ export function areaRows(ctx) {
     if (items.length) rows.push({ label: group[0].toUpperCase() + group.slice(1), items });
   }
   if (ctx.repos.length) rows.push({ label: "Data", items: ctx.repos.map((r) => ({ name: r, label: r })) });
+  if (ctx.platform.length) rows.push({ label: "Platform", items: ctx.platform.map((p) => ({ name: p, label: p })) });
   return rows.filter((r) => r.items.length);
 }

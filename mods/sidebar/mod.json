@@ -2,5 +2,7 @@
   "$schema": "./mod.schema.json",
   "place": "none",
   "title": "Sidebar",
-  "settings": {}
+  "settings": {
+    "agent_name": "tab"
+  }
 }

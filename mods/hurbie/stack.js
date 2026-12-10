@@ -117,7 +117,7 @@ export class Contexts {
     const chosen = this.devAreas(c);
     for (const n of names) on ? chosen.add(n) : chosen.delete(n);
     // A group stored as a whole stays a group while all its areas are on; other entries stay as they were.
-    const known = new Set([...c.areas.map((a) => a.name), ...c.repos]);
+    const known = new Set([...c.areas.map((a) => a.name), ...c.repos, ...c.platform]);
     const dev = [];
     for (const d of c.dev) {
       if (c.groups[d]) { const members = c.groups[d].filter((m) => known.has(m)); if (members.every((m) => chosen.has(m))) { dev.push(d); members.forEach((m) => chosen.delete(m)); } }
