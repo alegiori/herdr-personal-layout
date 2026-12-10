@@ -3,13 +3,14 @@
 import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar } from "gpui-base";
 import { spaces, run, theme, settings, window, shared, notify, checking, openOverlay, exec, home } from "herdr";
-import { discover, allRepos, loadStatus, loadFiles, loadDiff, refOf, dirty, unsynced, noUpstream, offPin, notable, syncNeeded, tracksBase } from "./model.js";
+import { discover, allRepos, loadStatus, loadFiles, refOf, dirty, unsynced, noUpstream, offPin, notable, syncNeeded, tracksBase } from "./model.js";
 import { Contexts } from "./stack.js";
 import { featureGroups, gitlabWebUrl, isProtected } from "./rules.js";
 import { perform, slim } from "./ops.js";
 import { Pipelines, POLL as PIPE_POLL } from "./pipelines.js";
 import { openDialog, icon, perform_and_report } from "./menu.js";
 import { followFileIcons, fileIcon, isLight } from "./file-icons.js";
+import { openDiffTab } from "./diff.js";
 
 const POLL_MS = 60000, OPEN_POLL_MS = 5000, CONCURRENCY = 6;
 const GRAPH = (name) => `mods/hurbie/icons/${name}.svg`;
@@ -118,7 +119,7 @@ export class Panel {
     const repos = dirs === "all" ? allRepos(this.w) : allRepos(this.w).filter((r) => dirs.includes(r.dir));
     cx.spawn(async (cx) => {
       await Promise.all(repos.map((r) => loadStatus(r, this.own())));
-      await Promise.all(repos.filter((r) => this.isOpen(r)).map((r) => this.loadOpen(r, cx, true)));
+      await Promise.all(repos.filter((r) => this.isOpen(r)).map((r) => this.loadOpen(r, cx)));
       cx.notify();
     });
   }
@@ -175,7 +176,7 @@ export class Panel {
   repoState(dir) {
     let st = this.states.get(dir);
     if (!st) {
-      st = { groups: null, loading: false, again: false, openFile: null, diff: [], message: "", error: null, mode: "smart", input: null, making: false };
+      st = { groups: null, loading: false, again: false, message: "", error: null, mode: "smart", input: null, making: false };
       const slot = this.inputPool.find((x) => !x.st);
       if (slot) { slot.st = st; slot.dir = dir; st.input = slot.input; }
       this.states.set(dir, st);
@@ -209,13 +210,13 @@ export class Panel {
     this.toggled.set(r.dir, open);
     if (open) {
       const st = this.repoState(r.dir);
-      st.groups = null; st.openFile = null; st.diff = []; st.error = null;
+      st.groups = null; st.error = null;
       this.loadOpen(r, cx);
     }
     cx.notify();
   }
 
-  async loadOpen(r, cx, keepFile = false) {
+  async loadOpen(r, cx) {
     const st = this.repoState(r.dir);
     if (st.loading) { st.again = true; return; }
     st.loading = true;
@@ -224,18 +225,9 @@ export class Panel {
       try {
         const groups = await loadFiles(r);
         st.groups = groups;
-        const still = st.openFile && [...groups.merge, ...groups.staged, ...groups.working].find((f) => f.path === st.openFile.path && f.group === st.openFile.group);
-        if (!still) { st.openFile = null; st.diff = []; }
-        else if (keepFile) await this.loadDiffOf(r, still, cx);
       } catch (e) { st.groups = { merge: [], staged: [], working: [] }; st.error = String(e.message ?? e); }
     } while (st.again);
     st.loading = false;
-    cx.notify();
-  }
-
-  async loadDiffOf(r, file, cx) {
-    const st = this.repoState(r.dir);
-    try { st.diff = await loadDiff(r, file); } catch (e) { st.diff = [`Cannot preview this diff: ${e.message ?? e}`]; }
     cx.notify();
   }
 
@@ -246,12 +238,9 @@ export class Panel {
     run("tab.new", { space, name: file.name, mod: "file-browser", props: { mode: "viewer", space, file: { path: `${r.dir}/${file.path}`, root: r.dir, on: null } } });
   }
 
-  pickFile(r, file, cx) {
-    const st = this.repoState(r.dir);
-    if (st.openFile && st.openFile.path === file.path && st.openFile.group === file.group) { st.openFile = null; st.diff = []; cx.notify(); return; }
-    st.openFile = file; st.diff = ["Loading…"];
-    this.loadDiffOf(r, file, cx);
-    cx.notify();
+  // The file's diff in a tab, side by side.
+  pickFile(r, file) {
+    openDiffTab(r.dir, file);
   }
 
   async act(action, cx, { reopen = true } = {}) {
@@ -260,7 +249,7 @@ export class Panel {
     const result = await perform_and_report({ ...action, ctx: this.ctx() });
     this.busy.delete(action.repo.dir);
     if (r) await loadStatus(r, this.own());
-    if (reopen && r && this.isOpen(r)) await this.loadOpen(r, cx, true);
+    if (reopen && r && this.isOpen(r)) await this.loadOpen(r, cx);
     if (result.confirm || result.input) openDialog({ ...(result.confirm ?? result.input), kind: result.confirm ? "confirm" : "input", values: result.confirm?.values });
     else if (!result.ok) notify({ title: "Couldn't do that", body: result.message, level: "error" });
     else if (result.message) notify({ title: result.message, level: "success", timeout: 3000 });
@@ -438,7 +427,7 @@ export class Panel {
   }
 
   changesBox(r, t, cx, indent = 0) {
-    const st = this.repoState(r.dir), g = st.groups, size = settings().font_size;
+    const st = this.repoState(r.dir), g = st.groups;
     if (!g && !st.loading) this.loadOpen(r, cx);
     this.ensureInput(r.dir, cx);
     const s = r.status ?? {};
@@ -447,10 +436,9 @@ export class Panel {
     const STEP = 12, BASE = 0;
     // A file in the tree: name, status letter, then open / discard / stage buttons.
     const fileRow = (f, depth) => {
-      const on = st.openFile?.path === f.path && st.openFile?.group === f.group;
       const tone = f.kind === "added" || f.kind === "untracked" ? t.ansi2 : f.kind === "deleted" || f.kind === "conflict" ? t.ansi1 : t.ansi3;
       return h_flex().id(`file-${f.group}-${f.path}`).h(24).flex_none().pl(BASE + 12 + depth * STEP).pr(6).gap(4).items_center().rounded(6).cursor_pointer()
-        .when(on, (e) => e.bg(t.selected)).hover((st) => st.bg(t.hover)).on_click((_e, cx) => this.pickFile(r, f, cx))
+        .hover((st) => st.bg(t.hover)).tooltip("Open the changes").on_click(() => this.pickFile(r, f))
         .when(Boolean(this.fileIcons), (e) => e.child(image(fileIcon(this.fileIcons, f.path, { light: isLight(t.background) })).size(16).flex_none()))
         .child(div().min_w(0).truncate().flex_1().text_color(t.foreground).child(f.name))
         .when(f.kind !== "deleted", (e) => e.child(tiny(`fo-${f.group}-${f.path}`, svg(icon("go-to-file")).size(14).flex_none(), "Open file", () => this.openInViewer(r, f))))
@@ -523,12 +511,7 @@ export class Panel {
             .child(svg("mods/sidebar/icons/chevron-down.svg").size(14).flex_none()))))
       .when(Boolean(st.error), (e) => e.child(div().pr(12).pb(4).text_size(11).text_color(t.ansi1).child(String(st.error))))
       .children(!g ? [div().py(6).text_size(11).text_color(t.dim).child("Loading changes…")]
-        : [groupBlock("Merge Changes", g.merge, "merge"), groupBlock("Staged Changes", g.staged, "staged"), groupBlock("Changes", g.working, "working")].filter(Boolean))
-      .when(st.diff.length > 0, (e) => e.child(v_flex().id(`hr-diff-${r.dir}`).ml(0).mr(8).mt(6).h(220).flex_none().rounded(6).border_1().border_color(t.border).overflow_y_scroll().font_family(settings().font_family ?? "JetBrains Mono").text_size(Math.max(10, size - 1.5))
-        .children(st.diff.slice(0, 600).map((line) => {
-          const k = line[0];
-          return div().w_full().px(8).flex_none().truncate().whitespace_nowrap().when(line.startsWith("@@"), (d) => d.bg(t.raised).text_color(t.dim)).when(k === "+" && !line.startsWith("+++"), (d) => d.bg(t.ansi2 + "18")).when(k === "-" && !line.startsWith("---"), (d) => d.bg(t.ansi1 + "18")).child(line || " ");
-        }))));
+        : [groupBlock("Merge Changes", g.merge, "merge"), groupBlock("Staged Changes", g.staged, "staged"), groupBlock("Changes", g.working, "working")].filter(Boolean));
   }
 
   // What a closed meta shows of its packages: changes, unsynced.

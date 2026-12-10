@@ -210,18 +210,3 @@ function kindOf(letter) {
   return letter === "A" ? "added" : letter === "D" ? "deleted" : letter === "R" || letter === "C" ? "renamed" : "modified";
 }
 
-// The diff of one file against HEAD (working group), against the index (staged) or the file itself (untracked).
-export async function loadDiff(repo, file) {
-  if (file.untracked) {
-    const text = await readTextFile(`${repo.dir}/${file.path}`).catch(() => null);
-    if (text === null) return ["Cannot preview this file (binary, too large, or unreadable)"];
-    if (text.includes("\0")) return ["Binary file · no text diff"];
-    const lines = text.replace(/\n$/, "").split("\n").slice(0, 1500);
-    return [`@@ -0,0 +1,${lines.length} @@`, ...lines.map((l) => `+${l}`)];
-  }
-  const args = ["--no-optional-locks", "diff", "--no-ext-diff", "--no-textconv", "--no-color", ...(file.group === "staged" ? ["--cached"] : []), "--", file.path];
-  const r = await exec("git", args, { cwd: repo.dir, timeout: 60000 });
-  if (r.code !== 0) throw new Error(r.stderr.trim());
-  const all = r.stdout.replace(/\n$/, "").split("\n"), first = all.findIndex((l) => l.startsWith("@@"));
-  return first < 0 ? ["No text diff available"] : all.slice(first, first + 1500).map((l) => (l.length > 3000 ? `${l.slice(0, 3000)}…` : l));
-}
