@@ -1,6 +1,6 @@
 // The panel: the hurbie contexts on top (stack.js), then the chosen context's repos: areas → packages with each repo's branch, sync and changes; a repo with changes
 // opens into its commit box and file groups (stage, unstage, discard, inline diff).
-import { div, svg } from "gpui-kit";
+import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar } from "gpui-base";
 import { spaces, run, theme, settings, window, shared, notify, checking, openOverlay, exec, home } from "herdr";
 import { discover, allRepos, loadStatus, loadFiles, loadDiff, refOf, dirty, unsynced, noUpstream, offPin, notable, syncNeeded, tracksBase } from "./model.js";
@@ -9,6 +9,7 @@ import { featureGroups, gitlabWebUrl, isProtected } from "./rules.js";
 import { perform, slim } from "./ops.js";
 import { Pipelines, POLL as PIPE_POLL } from "./pipelines.js";
 import { openDialog, icon, perform_and_report } from "./menu.js";
+import { followFileIcons, fileIcon, isLight } from "./file-icons.js";
 
 const POLL_MS = 60000, OPEN_POLL_MS = 5000, CONCURRENCY = 6;
 const GRAPH = (name) => `mods/hurbie/icons/${name}.svg`;
@@ -47,6 +48,8 @@ export class Panel {
     this.filterInput.on("change", (_e, cx) => { this.query = this.filterInput.value().trim().toLowerCase(); cx.notify(); });
     this.handle = cx.focus_handle();
     if (checking()) return;
+    // Material file icons from Better Icons; without it the files show none.
+    followFileIcons(this, cx);
     this.reload(cx);
     cx.timer.every(OPEN_POLL_MS, (cx) => this.tick(cx));
   }
@@ -448,6 +451,7 @@ export class Panel {
       const tone = f.kind === "added" || f.kind === "untracked" ? t.ansi2 : f.kind === "deleted" || f.kind === "conflict" ? t.ansi1 : t.ansi3;
       return h_flex().id(`file-${f.group}-${f.path}`).h(24).flex_none().pl(BASE + 12 + depth * STEP).pr(6).gap(4).items_center().rounded(6).cursor_pointer()
         .when(on, (e) => e.bg(t.selected)).hover((st) => st.bg(t.hover)).on_click((_e, cx) => this.pickFile(r, f, cx))
+        .when(Boolean(this.fileIcons), (e) => e.child(image(fileIcon(this.fileIcons, f.path, { light: isLight(t.background) })).size(16).flex_none()))
         .child(div().min_w(0).truncate().flex_1().text_color(t.foreground).child(f.name))
         .when(f.kind !== "deleted", (e) => e.child(tiny(`fo-${f.group}-${f.path}`, svg(icon("go-to-file")).size(14).flex_none(), "Open file", () => this.openInViewer(r, f))))
         .when(f.group !== "staged", (e) => e.child(tiny(`fd-${f.group}-${f.path}`, svg("mods/hurbie/icons/reset.svg").size(14).flex_none(), "Discard changes", (cx) => this.filesOp(r, "discard", [f], cx))))
