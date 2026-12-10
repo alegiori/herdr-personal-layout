@@ -33,6 +33,8 @@ export class Contexts {
     this.contexts = []; this.loaded = false; this.loading = false; this.error = null; this.docker = true;
     this.open = new Set(store.get("open", [])); this.folded = store.get("folded", false);
     this.saving = new Map(); this.errors = new Map(); this.queue = new Map();
+    // Per context: writes not finished yet, and how many were ever asked for.
+    this.pending = new Map(); this.edits = new Map();
     this.branchInputs = new Map();
     // Text fields can only be made here, not while drawing or in a task: one per context, taken as they open.
     this.branchPool = Array.from({ length: BRANCH_FIELDS }, () => {
@@ -55,10 +57,14 @@ export class Contexts {
   reload(cx) {
     if (this.loading) return;
     this.loading = true;
+    const editsBefore = new Map(this.edits);
     cx.spawn(async (cx) => {
       try {
         const data = await loadContexts();
-        this.contexts = data.contexts; this.docker = data.docker; this.error = null;
+        // A context edited here since this read began, or still saving, keeps its local state:
+        // the read may predate the save and would bring back what was just changed.
+        const edited = (name) => this.pending.get(name) || this.edits.get(name) !== editsBefore.get(name);
+        this.contexts = data.contexts.map((c) => (edited(c.name) && this.contexts.find((old) => old.name === c.name)) || c); this.docker = data.docker; this.error = null;
         // A field the person hasn't touched follows the recorded branch.
         for (const c of this.contexts) {
           const slot = this.branchInputs.get(c.name);
@@ -103,11 +109,19 @@ export class Contexts {
   // Writes for one context run one after the other, so quick clicks land in order.
   write(c, label, task, cx) {
     const prev = this.queue.get(c.name) ?? Promise.resolve();
+    this.pending.set(c.name, (this.pending.get(c.name) ?? 0) + 1);
+    this.edits.set(c.name, (this.edits.get(c.name) ?? 0) + 1);
     const next = prev.then(async () => {
       this.saving.set(c.name, label); this.errors.delete(c.name); cx.notify();
+      let failed = false;
       try { await task(); }
-      catch (e) { this.errors.set(c.name, String(e.message ?? e)); this.reload(cx); }
-      finally { this.saving.delete(c.name); cx.notify(); }
+      catch (e) { this.errors.set(c.name, String(e.message ?? e)); failed = true; }
+      finally {
+        this.pending.set(c.name, this.pending.get(c.name) - 1);
+        this.saving.delete(c.name); cx.notify();
+        // After a failure, show what hurbie really kept.
+        if (failed) this.reload(cx);
+      }
     });
     this.queue.set(c.name, next);
     cx.spawn(async () => { await next; });
