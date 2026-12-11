@@ -3,12 +3,13 @@
 // the full player (mod.open, or "+ Pin" in the card) is where playlists are pinned.
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex, HoverCard, Input, InputState } from "gpui-base";
-import { exec, run, theme, appHome, props, closeOverlay, openOverlay, readTextFile, writeTextFile, window as appWindow, checking } from "herdr";
+import { exec, run, theme, appHome, props, layout, closeOverlay, openOverlay, readTextFile, writeTextFile, window as appWindow, checking } from "herdr";
 import { getAllArgs, callArgs, volumeArgs, seekArgs, parseAll, clock, coverName } from "./mpris.js";
 import { readPins, pinPlaylist } from "./pins.js";
 
 const POLL_MS = 3000;
 const TIMEOUT_MS = 3000;
+const BLOCK_W = 250; // the bar block's width when nothing was remembered
 const CARD_W = 380;
 const CARD_H = 430;
 const COVER = 82;
@@ -23,6 +24,14 @@ const PINS_FILE = () => `${appHome()}/${DATA_DIR}/pins.json`;
 const SEARCH_URL = "https://open.spotify.com/search";
 const LIBRARY_URL = "https://open.spotify.com/collection/playlists";
 const icon = (name, size = 14) => svg(`mods/spotify-mpris/${name}.svg`).size(size);
+
+// A layout node by id, anywhere in the tree.
+function findNode(node, id) {
+  if (!node || typeof node !== "object") return null;
+  if (node.id === id) return node;
+  for (const child of node.children ?? []) { const found = findNode(child, id); if (found) return found; }
+  return null;
+}
 
 export default class SpotifyMpris extends View {
   init(_props, cx) {
@@ -66,12 +75,17 @@ export default class SpotifyMpris extends View {
     });
   }
 
-  // With `block` in the props (its layout block's id), the block shows only while Spotify runs.
+  // With `block` in the props (its layout block's id), the block has width only while Spotify runs.
+  // It collapses to 0 px instead of hiding: a hidden block never starts its mod, so it couldn't come back.
   showBlock(running) {
     const block = props()?.block;
     if (!block || props()?.overlay || this.blockShown === running) return;
     this.blockShown = running;
-    run(running ? "layout.show" : "layout.hide", { id: block });
+    const node = findNode(layout(), block);
+    if (node?.hidden) run("layout.show", { id: block });
+    const width = node?.size?.px;
+    if (width > 0) localStorage.setItem("blockWidth", String(width));
+    run("layout.resize", { id: block, px: running ? Number(localStorage.getItem("blockWidth")) || BLOCK_W : 0 });
   }
 
   // The cover goes under the app home: image() only reads from there. A new name per cover, since
