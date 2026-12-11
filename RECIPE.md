@@ -28,7 +28,7 @@ A dark, "ocean" themed Herdr window for working on many repos with coding agents
 - Not included: the compiled helper `mods/linear-issues/bin/herdr-linear`. The Issues panel needs it from its original source.
 - `hurbie` assumes a hurbie workspace (`~/hurbie_contexts/<name>`) and a GitLab token on the machine. It runs `git` and `curl`.
 - `teams-chat-notifications` needs Linux with D-Bus (`busctl`) and Python 3. It saves Teams' desktop notifications and sender photos under the Herdr home's data folder. It does not sign in to Microsoft.
-- `linear-issues` needs a Linear sign-in. `usage-limits`, `disk-usage` reads local agent session files. `spotify-mpris` needs Linux MPRIS.
+- `linear-issues` needs a Linear sign-in. `usage-limits` reads local agent session files. `spotify-mpris` needs Linux MPRIS.
 - Several mods run programs (`exec`) and reach the network.
 
 ## Done when
