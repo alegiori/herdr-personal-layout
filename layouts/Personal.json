@@ -207,6 +207,20 @@
                         "stack": "panel-body",
                         "target": "teams"
                       }
+                    },
+                    {
+                      "id": "disk",
+                      "label": "Disk",
+                      "icon": "mods/disk-usage/icons/disk.svg",
+                      "when": {
+                        "node": "disk"
+                      },
+                      "action": {
+                        "type": "panel",
+                        "container": "panel",
+                        "stack": "panel-body",
+                        "target": "disk"
+                      }
                     }
                   ]
                 }
@@ -315,6 +329,13 @@
                       "type": "block",
                       "content": {
                         "mod": "todo"
+                      }
+                    },
+                    {
+                      "id": "disk",
+                      "type": "block",
+                      "content": {
+                        "mod": "disk-usage"
                       }
                     }
                   ],
