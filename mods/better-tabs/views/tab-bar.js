@@ -330,7 +330,14 @@ export const tabBarMethods = {
   windowButtons() {
     const w = window();
     const windows = w.platform === "windows";
+    // The right panel's show/hide button sits left of Minimize; the container hides, so reopening keeps its tab.
+    const panel = find(layout(), "panel");
     return [
+      ...(panel
+        ? [this.simple("panel-toggle", Icon("mods/sidebar/icons/panel-right.svg", 16), panel.hidden ? "Show sidebar" : "Hide sidebar", () =>
+            run("layout.toggle", { id: panel.id }),
+          )]
+        : []),
       this.simple("minimize", windows ? Icon("win-min", 16) : "−", "Minimize", () =>
         run("window.minimize"),
       ),

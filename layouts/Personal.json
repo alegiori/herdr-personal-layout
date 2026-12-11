@@ -226,19 +226,6 @@
                 }
               },
               "window_drag": true
-            },
-            {
-              "id": "panel-toggle",
-              "type": "block",
-              "content": {
-                "mod": "sidebar",
-                "props": {
-                  "view": "panel-toggle"
-                }
-              },
-              "size": {
-                "px": 36
-              }
             }
           ],
           "size": {
