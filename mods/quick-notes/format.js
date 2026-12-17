@@ -49,6 +49,11 @@ function prefixLines(text, start, end, id) {
 export function applyFormat(id, text, start, end) {
   if (MARKERS[id]) return wrap(text, start, end, MARKERS[id]);
   if (PREFIXES[id] || id === "numbered") return prefixLines(text, start, end, id);
+  // Paragraph: the touched lines lose their heading, list or quote prefix.
+  if (id === "text") {
+    const { from, to } = lineRange(text, start, end), out = text.slice(from, to).split("\n").map((l) => l.replace(LIST_PREFIX, "")).join("\n");
+    return { text: text.slice(0, from) + out + text.slice(to), start: from, end: from + out.length };
+  }
   if (id === "link") {
     const sel = text.slice(start, end), label = sel || "text", insert = `[${label}](url)`;
     const at = start + label.length + 3;
