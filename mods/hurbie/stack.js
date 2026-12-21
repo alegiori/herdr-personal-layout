@@ -27,12 +27,16 @@ const store = {
 
 const isTrue = (v) => v === true || /^true$/i.test(String(v));
 const sameSet = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
+// A setting value as hurbie stores it, so "6" and 6 compare equal.
+const asStored = (v) => (v == null ? null : String(v));
 
 export class Contexts {
   init(cx) {
     this.contexts = []; this.loaded = false; this.loading = false; this.error = null; this.docker = true;
     this.open = new Set(store.get("open", [])); this.folded = store.get("folded", false);
-    this.saving = new Map(); this.errors = new Map(); this.queue = new Map();
+    this.saving = new Map(); this.errors = new Map(); this.queue = new Map(); this.waiting = new Set();
+    // Per context: changes not written to hurbie yet, until Save.
+    this.drafts = new Map();
     // Per context: writes not finished yet, and how many were ever asked for.
     this.pending = new Map(); this.edits = new Map();
     this.branchInputs = new Map();
@@ -128,18 +132,60 @@ export class Contexts {
   }
 
   toggleAreas(c, names, on, cx) {
-    const chosen = this.devAreas(c);
+    const chosen = this.devAreas(c, this.devOf(c));
     for (const n of names) on ? chosen.add(n) : chosen.delete(n);
     // A group stored as a whole stays a group while all its areas are on; other entries stay as they were.
     const known = new Set([...c.areas.map((a) => a.name), ...c.repos, ...c.platform]);
     const dev = [];
-    for (const d of c.dev) {
+    for (const d of this.devOf(c)) {
       if (c.groups[d]) { const members = c.groups[d].filter((m) => known.has(m)); if (members.every((m) => chosen.has(m))) { dev.push(d); members.forEach((m) => chosen.delete(m)); } }
       else if (!known.has(d)) dev.push(d);
     }
     for (const n of [...known]) if (chosen.has(n)) dev.push(n);
-    c.dev = dev;
-    this.write(c, "Saving dev areas…", () => saveDev(c.name, dev), cx);
+    this.draftOf(c).dev = dev;
+    cx.notify();
+  }
+
+  // ---- unsaved changes
+
+  draftOf(c) {
+    if (!this.drafts.has(c.name)) this.drafts.set(c.name, { dev: null, settings: new Map() });
+    return this.drafts.get(c.name);
+  }
+
+  devOf(c) { return this.drafts.get(c.name)?.dev ?? c.dev; }
+
+  overrideOf(c, s) {
+    const draft = this.drafts.get(c.name);
+    return draft?.settings.has(s.key) ? draft.settings.get(s.key) : s.override;
+  }
+
+  // The draft's entries that differ from what hurbie has stored.
+  changesOf(c) {
+    const draft = this.drafts.get(c.name);
+    if (!draft) return { dev: null, settings: [] };
+    const dev = draft.dev && !sameSet(this.devAreas(c, draft.dev), this.devAreas(c)) ? draft.dev : null;
+    const settings = [...draft.settings].map(([key, value]) => ({ s: c.settings.find((x) => x.key === key), value }))
+      .filter(({ s, value }) => s && asStored(s.override) !== asStored(value));
+    return { dev, settings };
+  }
+
+  unsavedCount(c) { const { dev, settings } = this.changesOf(c); return (dev ? 1 : 0) + settings.length; }
+
+  saveDraft(c, cx) {
+    const { dev, settings } = this.changesOf(c);
+    this.drafts.delete(c.name);
+    if (dev) { c.dev = dev; this.write(c, "Saving dev areas…", () => saveDev(c.name, dev), cx); }
+    for (const { s, value } of settings) {
+      s.override = value;
+      this.write(c, value === null ? `Resetting ${s.key}…` : `Saving ${s.key}…`, () => saveSetting(c.name, s.key, value), cx);
+    }
+    cx.notify();
+  }
+
+  discardDraft(c, cx) {
+    this.drafts.delete(c.name);
+    if (this.editing?.context === c.name) this.editing = null;
     cx.notify();
   }
 
@@ -164,7 +210,7 @@ export class Contexts {
 
   startEdit(c, s, cx) {
     this.editing = { context: c.name, key: s.key };
-    this.editInput.set_value(String(s.override ?? s.default ?? ""));
+    this.editInput.set_value(String(this.overrideOf(c, s) ?? s.default ?? ""));
     this.editInput.focus();
     cx.notify();
   }
@@ -177,21 +223,31 @@ export class Contexts {
   }
 
   setSetting(c, s, value, cx) {
-    s.override = value;
-    this.write(c, `Saving ${s.key}…`, () => saveSetting(c.name, s.key, value), cx);
+    // Set back to what hurbie has stored, the setting is no longer a change ("True" and "true" alike).
+    const bool = typeof s.default === "boolean";
+    const same = bool ? isTrue(value) === isTrue(s.override ?? s.default) : asStored(value) === asStored(s.override);
+    if (same) this.draftOf(c).settings.delete(s.key);
+    else this.draftOf(c).settings.set(s.key, value);
     cx.notify();
   }
 
   resetSetting(c, s, cx) {
-    s.override = null;
-    this.write(c, `Resetting ${s.key}…`, () => saveSetting(c.name, s.key, null), cx);
+    this.draftOf(c).settings.set(s.key, null);
     cx.notify();
   }
 
   // ---- actions
 
-  act(kind, c, cx) {
-    if (this.jobs.has(c.name)) return;
+  // Waits for this context's saves first: hurbie must read the settings just chosen.
+  async act(kind, c, cx) {
+    if (this.jobs.has(c.name) || this.waiting.has(c.name)) return;
+    if (this.pending.get(c.name)) {
+      this.waiting.add(c.name); cx.notify();
+      await this.queue.get(c.name);
+      this.waiting.delete(c.name);
+      // A failed save is shown in the card; don't start on what hurbie kept instead.
+      if (this.errors.has(c.name)) { cx.notify(); return; }
+    }
     launch(kind, c.name, { devBelow: this.devBelow(c) });
     this.launched.set(c.name, { kind, at: Date.now() });
     this.jobs.set(c.name, kind);
@@ -245,6 +301,8 @@ export class Contexts {
 
   contextRow(c, t, view) {
     const open = this.open.has(c.name), job = this.jobs.get(c.name), selected = c.name === view.selected;
+    // Up and Start wait while a save for this context is still running.
+    const busy = Boolean(this.pending.get(c.name)) || this.waiting.has(c.name);
     const state = job ? JOB_LABEL[job] : c.running ? "Running" : "Stopped";
     return h_flex().id(`ctx-${c.name}`).h(44).flex_none().pl(2).pr(6).gap(6).items_center().rounded(7).cursor_pointer()
       .hover((st) => st.bg(t.hover))
@@ -263,13 +321,13 @@ export class Contexts {
         .child(div().min_w(0).truncate().text_size(11).text_color(c.branch ? t.accent : t.dim).child(c.branch ?? "no stack branch recorded")))
       .when(!job && c.running, (e) => e.child(this.button(t, `stop-${c.name}`, "Stop", (cx) => this.act("stop", c, cx), { icon: ICON.stop, danger: true, tip: `hurbie stop --context ${c.name}` })))
       .when(!job && !c.running, (e) => e
-        .child(this.button(t, `start-${c.name}`, "Start", (cx) => this.act("start", c, cx), { icon: ICON.start, disabled: !c.lastUp, tip: c.lastUp ? "Start the stack pulled by the last Up" : "Nothing pulled yet in this context: use Up" }))
-        .child(this.button(t, `up-${c.name}`, "Up", (cx) => this.act("up", c, cx), { icon: ICON.up, primary: true, tip: "Pull the stack and start it with these settings" })))
+        .child(this.button(t, `start-${c.name}`, "Start", (cx) => this.act("start", c, cx), { icon: ICON.start, disabled: !c.lastUp || busy, tip: busy ? "Saving the settings…" : c.lastUp ? "Start the stack pulled by the last Up" : "Nothing pulled yet in this context: use Up" }))
+        .child(this.button(t, `up-${c.name}`, busy ? "Saving…" : "Up", (cx) => this.act("up", c, cx), { icon: ICON.up, primary: true, disabled: busy, tip: busy ? "Saving the settings…" : "Pull the stack and start it with these settings" })))
       .when(Boolean(job), (e) => e.child(this.button(t, `show-${c.name}`, "Show", () => this.showJob(c), { tip: "Go to the tab running hurbie" })));
   }
 
   checklist(c, t) {
-    const chosen = this.devAreas(c), below = this.devBelow(c);
+    const chosen = this.devAreas(c, this.devOf(c)), below = this.devBelow(c);
     const implied = below ? cascade(c.areas, [...chosen]) : new Set();
     const pill = (item) => {
       const on = chosen.has(item.name), forced = !on && implied.has(item.name);
@@ -321,10 +379,11 @@ export class Contexts {
   }
 
   settingsBlock(c, t) {
-    const shown = c.settings.filter((s) => s.display !== false || s.override != null);
+    const shown = c.settings.filter((s) => s.display !== false || s.override != null || this.overrideOf(c, s) != null);
     if (!shown.length) return null;
     const row = (s) => {
-      const value = s.override ?? s.default, editing = this.editing?.context === c.name && this.editing?.key === s.key;
+      const override = this.overrideOf(c, s), changed = asStored(override) !== asStored(s.override);
+      const value = override ?? s.default, editing = this.editing?.context === c.name && this.editing?.key === s.key;
       const bool = typeof s.default === "boolean";
       const control = bool
         ? this.toggle(t, `set-${c.name}-${s.key}`, isTrue(value), (cx) => this.setSetting(c, s, String(!isTrue(value)), cx), s.description)
@@ -338,10 +397,10 @@ export class Contexts {
             .on_click((_e, cx) => { cx.stop_propagation(); this.startEdit(c, s, cx); })
             .child(value === "" || value == null ? "empty" : this.valueName(s, value));
       return h_flex().id(`setting-${c.name}-${s.key}`).h(30).flex_none().gap(6).items_center()
-        .child(div().id(`key-${c.name}-${s.key}`).flex_1().min_w(0).truncate().text_size(12).text_color(s.override != null ? t.foreground : t.muted).tooltip(s.description || s.key).child(s.key))
+        .child(div().id(`key-${c.name}-${s.key}`).flex_1().min_w(0).truncate().text_size(12).text_color(changed ? t.accent : override != null ? t.foreground : t.muted).tooltip(changed ? `${s.description || s.key}\n(not saved yet)` : s.description || s.key).child(s.key))
         .child(control)
         .child(div().id(`reset-${c.name}-${s.key}`).size(22).flex_none().flex().items_center().justify_center().rounded(5)
-          .when(s.override != null, (e) => e.cursor_pointer().text_color(t.muted).hover((st) => st.bg(t.hover)).tooltip(`Back to the stack default (${s.default === "" ? "empty" : s.default})`)
+          .when(override != null, (e) => e.cursor_pointer().text_color(t.muted).hover((st) => st.bg(t.hover)).tooltip(`Back to the stack default (${s.default === "" ? "empty" : s.default})`)
             .on_click((_e, cx) => { cx.stop_propagation(); this.resetSetting(c, s, cx); })
             .child(svg(ICON.reset).size(13))));
     };
@@ -359,14 +418,25 @@ export class Contexts {
     return `${devChanged ? "Dev areas" : "Dev below"} changed since the last Up: Start replays the old ones, Up applies them.`;
   }
 
+  // Changes stay here until Save writes them; Up and Start keep using what hurbie has stored.
+  saveBar(c, t, unsaved) {
+    return h_flex().flex_none().gap(6).items_center().px(10).py(6).rounded(8).border_1().border_color(t.accent).bg(t.selected)
+      .child(v_flex().flex_1().min_w(0)
+        .child(div().text_size(12).text_color(t.foreground).child(`${unsaved} unsaved change${unsaved === 1 ? "" : "s"}`))
+        .child(div().text_size(11).text_color(t.dim).child("Up and Start use the saved settings.")))
+      .child(this.button(t, `discard-${c.name}`, "Discard", (cx) => this.discardDraft(c, cx), { tip: "Go back to the saved settings" }))
+      .child(this.button(t, `save-${c.name}`, "Save", (cx) => this.saveDraft(c, cx), { primary: true, tip: "Write these settings to hurbie; the next Up uses them" }));
+  }
+
   detail(c, t, cx) {
-    const saving = this.saving.get(c.name), error = this.errors.get(c.name), stale = this.staleNote(c);
+    const saving = this.saving.get(c.name), error = this.errors.get(c.name), stale = this.staleNote(c), unsaved = this.unsavedCount(c);
     const started = c.running && c.instance?.startedAt ? new Date(c.instance.startedAt) : null;
     return v_flex().flex_none().ml(20).mr(6).mt(2).mb(8).px(12).pt(8).pb(12).gap(10).rounded(8).border_1().border_color(t.input).bg(t.background)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .child(this.branchBlock(c, t, cx))
       .child(this.checklist(c, t))
       .when(Boolean(this.settingsBlock(c, t)), (e) => e.child(this.settingsBlock(c, t)))
+      .when(unsaved > 0, (e) => e.child(this.saveBar(c, t, unsaved)))
       .when(Boolean(saving), (e) => e.child(div().text_size(11).text_color(t.dim).child(saving)))
       .when(Boolean(error), (e) => e.child(div().text_size(11).text_color(t.ansi1).child(error)))
       .when(Boolean(stale), (e) => e.child(div().text_size(11).text_color(t.ansi3).child(stale)))
