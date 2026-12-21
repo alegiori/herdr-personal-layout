@@ -1,6 +1,6 @@
 // Hurbie contexts as the panel sees them, read straight from hurbie's state folder in one
 // Python call; every change goes through the hurbie CLI, so the CLI and the panel agree.
-import { exec, run } from "herdr";
+import { exec, run, home, readTextFile } from "herdr";
 
 // One JSON with every context: stored dev set, stack branch, last up, running container,
 // the stack's areas (from its cached stack_tool_options.yaml) and its settings.
@@ -121,26 +121,46 @@ export const saveSetting = (context, key, value) =>
 
 function shellWord(s) { return `'${String(s).replace(/'/g, "'\\''")}'`; }
 
+// A failed job leaves a file named by its id here while its tab stays open.
+const FAILED_DIR = ".cache/herdr-app/hurbie-jobs";
+
 // Up, Start and Stop run in a terminal tab, so their progress and prompts stay in view. The
-// tab closes by itself on success and waits for Enter after a failure.
+// tab closes by itself on success and waits for Enter after a failure. Returns the job's id.
 export function launch(kind, context, { devBelow = true } = {}) {
+  const id = Date.now().toString(36);
   const args = [kind, "--context", context];
   if (kind === "up" && !devBelow) args.push("--no-dev-below");
   const line = `hurbie ${args.map(shellWord).join(" ")}`;
+  const failed = `"$HOME/${FAILED_DIR}/${id}"`;
   const script = `export PATH="$HOME/.local/bin:$PATH"; echo "$ ${line.replace(/"/g, '\\"')}"; ${line}; s=$?; ` +
-    `if [ $s -ne 0 ]; then echo; read -rp "hurbie ${kind} stopped with exit code $s. Press Enter to close. "; fi; exit $s`;
-  run("terminal.open", { argv: ["bash", "-c", script, `hurbie-job:${kind}:${context}`], place: "tab", name: `hurbie ${kind} · ${context}` });
+    `if [ $s -ne 0 ]; then mkdir -p "$HOME/${FAILED_DIR}"; echo $s > ${failed}; echo; ` +
+    `read -rp "hurbie ${kind} stopped with exit code $s. Press Enter to close. "; rm -f ${failed}; fi; exit $s`;
+  run("terminal.open", { argv: ["bash", "-c", script, `hurbie-job:${kind}:${id}:${context}`], place: "tab", name: `hurbie ${kind} · ${context}` });
+  return id;
 }
 
-// The tab Up, Start or Stop is running in for a context, from the marker in its argv.
-export function jobOf(terminals, context) {
+// A job's kind, id and context, from the marker in its tab's argv.
+export function jobMarker(terminal) {
+  const marker = (terminal.argv ?? []).find((a) => typeof a === "string" && a.startsWith("hurbie-job:"));
+  if (!marker) return null;
+  const [, kind, id, ...name] = marker.split(":");
+  return { kind, id, context: name.join(":") };
+}
+
+// The job still running for a context: a failed one waiting for Enter doesn't count.
+export function jobOf(terminals, context, failed = new Set()) {
   for (const t of terminals) {
-    const marker = (t.argv ?? []).find((a) => typeof a === "string" && a.startsWith("hurbie-job:"));
-    if (!marker) continue;
-    const [, kind, name] = marker.split(":");
-    if (name === context) return kind;
+    const job = jobMarker(t);
+    if (job?.context === context && !failed.has(job.id)) return job;
   }
   return null;
+}
+
+// The ids among these whose job failed.
+export async function failedJobs(ids) {
+  const out = new Set();
+  for (const id of ids) if ((await readTextFile(`${home()}/${FAILED_DIR}/${id}`)) != null) out.add(id);
+  return out;
 }
 
 // Areas that dev-below puts in dev mode on top of the chosen ones: everything that depends on them.

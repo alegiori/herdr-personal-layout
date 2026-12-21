@@ -4,9 +4,9 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, terminals, window, checking, run } from "herdr";
-import { loadContexts, saveDev, saveBranch, saveSetting, launch, jobOf, cascade, areaRows } from "./stack-model.js";
+import { loadContexts, saveDev, saveBranch, saveSetting, launch, jobOf, jobMarker, failedJobs, cascade, areaRows } from "./stack-model.js";
 
-const POLL_MS = 5000, IDLE_REFRESH_MS = 30000, LAUNCH_GRACE_MS = 8000, BRANCH_FIELDS = 24;
+const POLL_MS = 5000, FAIL_POLL_MS = 1000, IDLE_REFRESH_MS = 30000, LAUNCH_GRACE_MS = 8000, BRANCH_FIELDS = 24;
 const ICON = {
   chevron: (open) => `mods/sidebar/icons/chevron-${open ? "down" : "right"}.svg`,
   refresh: "mods/hurbie/icons/refresh.svg",
@@ -48,12 +48,15 @@ export class Contexts {
       return slot;
     });
     this.editing = null; this.jobs = new Map(); this.launched = new Map(); this.loadedAt = 0;
+    // Ids of jobs that failed: their tab waits for Enter, but the context is free again.
+    this.failed = new Set(); this.checkingFailed = false;
     this.editInput = InputState.new({ placeholder: "Value" });
     this.editInput.on("submit", (_e, cx) => this.submitEdit(cx));
     this.handle = cx.focus_handle();
     if (checking()) return;
     this.reload(cx);
     cx.timer.every(POLL_MS, (cx) => this.tick(cx));
+    cx.timer.every(FAIL_POLL_MS, (cx) => this.checkFailed(cx));
   }
 
   // ---- data
@@ -86,13 +89,27 @@ export class Contexts {
     if (this.jobs.size || Date.now() - this.loadedAt >= IDLE_REFRESH_MS) this.reload(cx);
   }
 
+  // Looks each second for a running job that failed, so Up and Start come back at once.
+  checkFailed(cx) {
+    if (this.checkingFailed) return;
+    const ids = terminals().map(jobMarker).filter((job) => job && !this.failed.has(job.id)).map((job) => job.id);
+    if (!ids.length) return;
+    this.checkingFailed = true;
+    cx.spawn(async (cx) => {
+      try {
+        const failed = await failedJobs(ids);
+        if (failed.size) { failed.forEach((id) => this.failed.add(id)); cx.notify(); }
+      } finally { this.checkingFailed = false; }
+    });
+  }
+
   // The tabs running hurbie for each context; one that ended means the state changed.
   trackJobs(cx) {
     const list = terminals(), now = new Map();
-    for (const c of this.contexts) { const kind = jobOf(list, c.name); if (kind) now.set(c.name, kind); }
+    for (const c of this.contexts) { const job = jobOf(list, c.name, this.failed); if (job) now.set(c.name, job.kind); }
     // A tab just asked for may not be listed yet.
     for (const [name, job] of this.launched) {
-      if (now.has(name) || Date.now() - job.at > LAUNCH_GRACE_MS) this.launched.delete(name);
+      if (now.has(name) || this.failed.has(job.id) || Date.now() - job.at > LAUNCH_GRACE_MS) this.launched.delete(name);
       else now.set(name, job.kind);
     }
     const ended = [...this.jobs.keys()].some((name) => !now.has(name));
@@ -248,14 +265,14 @@ export class Contexts {
       // A failed save is shown in the card; don't start on what hurbie kept instead.
       if (this.errors.has(c.name)) { cx.notify(); return; }
     }
-    launch(kind, c.name, { devBelow: this.devBelow(c) });
-    this.launched.set(c.name, { kind, at: Date.now() });
+    const id = launch(kind, c.name, { devBelow: this.devBelow(c) });
+    this.launched.set(c.name, { kind, id, at: Date.now() });
     this.jobs.set(c.name, kind);
     cx.notify();
   }
 
   showJob(c) {
-    const t = terminals().find((x) => (x.argv ?? []).some((a) => typeof a === "string" && a.endsWith(`:${c.name}`) && a.startsWith("hurbie-job:")));
+    const t = terminals().find((x) => { const job = jobMarker(x); return job?.context === c.name && !this.failed.has(job.id); });
     if (t?.address) run("pane.focus", { terminal: t.address });
   }
 
