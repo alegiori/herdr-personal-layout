@@ -25,10 +25,12 @@ try:
 except Exception:
     names, docker = [], False
 
-# The newest cached stack options of a component, when a context has never been up.
-def newest_sto(component):
-    found = glob.glob(f"{STATE}/compose/*/*/*/{component}/stack_tool_options.yaml")
-    return max(found, key=os.path.getmtime) if found else None
+# The newest cached stack options of a component, by pipeline id: the cache's file times are
+# all the same. Within one stack line (host/folder) when given, as that is what the next Up pulls.
+def newest_sto(component, line="*/*"):
+    found = glob.glob(f"{STATE}/compose/{line}/*/{component}/stack_tool_options.yaml")
+    pipeline = lambda p: int(re.sub(r"\D", "", p.split("/")[-3]) or 0)
+    return max(found, key=pipeline) if found else None
 
 contexts = []
 for meta_path in glob.glob(f"{STATE}/contexts/*/meta.json"):
@@ -56,8 +58,7 @@ for meta_path in glob.glob(f"{STATE}/contexts/*/meta.json"):
     host = ((consumed or {}).get("resolved") or {}).get("host_identity")
     if compose.get("artifact_id") and host:
         folder = re.sub(r"\.i3ai\.\d+$", "", compose["artifact_id"])
-        candidate = f"{STATE}/compose/{host}/{folder}/{compose.get('pipeline_id')}/{component}/stack_tool_options.yaml"
-        if os.path.exists(candidate): sto_path = candidate
+        sto_path = newest_sto(component, f"{glob.escape(host)}/{glob.escape(folder)}")
     sto_path = sto_path or newest_sto(component)
     sto = load_yaml(sto_path) if sto_path else {}
 
@@ -77,7 +78,9 @@ for meta_path in glob.glob(f"{STATE}/contexts/*/meta.json"):
         "lastUp": None if not consumed else {"at": consumed.get("consumed_at"), "dev": consumed.get("dev") or [],
                                              "noDevBelow": bool(consumed.get("no_dev_below")), "settings": consumed.get("settings") or {}},
         "instance": None if not instance else {"startedAt": instance.get("started_at"), "target": instance.get("target_identity")},
-        "areas": [{"name": k, "dependsOn": (v or {}).get("depends_on") or []} for k, v in (sto.get("areas") or {}).items()],
+        # defaultDev: in dev mode unless listed in no_dev (default_dev_mode, like the *_tools areas).
+        "areas": [{"name": k, "dependsOn": (v or {}).get("depends_on") or [], "defaultDev": bool((v or {}).get("default_dev_mode"))}
+                  for k, v in (sto.get("areas") or {}).items()],
         "groups": {k: (v or {}).get("members") or [] for k, v in (sto.get("groups") or {}).items()},
         "repos": list((sto.get("repos") or {}).keys()),
         # Components with a dev-mode setup (HURBIE_DEV_MODE_* env), like platform_parameters.
@@ -113,6 +116,9 @@ async function hurbie(args, env = "") {
 // 'context set' has no --context flag: it acts on the context named by HURBIE_CONTEXT.
 export const saveDev = (context, dev) =>
   hurbie(["context", "set", ...(dev.length ? dev.flatMap((a) => ["--dev", a]) : ["--dev", "none"])], `export HURBIE_CONTEXT=${shellWord(context)}; `);
+
+export const saveNoDev = (context, noDev) =>
+  hurbie(["context", "set", ...(noDev.length ? noDev.flatMap((a) => ["--no-dev", a]) : ["--no-dev", "none"])], `export HURBIE_CONTEXT=${shellWord(context)}; `);
 
 export const saveBranch = (context, branch) => hurbie(["stack", "--context", context, "--stack-branch", branch]);
 
@@ -181,7 +187,11 @@ export function cascade(areas, chosen) {
 export function areaRows(ctx) {
   const grouped = new Set(Object.values(ctx.groups).flat());
   const known = new Set(ctx.areas.map((a) => a.name));
-  const rows = [{ label: "Base", items: ctx.areas.filter((a) => !grouped.has(a.name)).map((a) => ({ name: a.name, label: a.name })) }];
+  // Areas in dev mode by default get their own row: unchecking one fetches it compiled.
+  const ungrouped = ctx.areas.filter((a) => !grouped.has(a.name));
+  const rows = [{ label: "Base", items: ungrouped.filter((a) => !a.defaultDev).map((a) => ({ name: a.name, label: a.name })) }];
+  const tools = ungrouped.filter((a) => a.defaultDev);
+  if (tools.length) rows.push({ label: "Tools", items: tools.map((a) => ({ name: a.name, label: a.name.replace(/_tools$/, "") })) });
   for (const [group, members] of Object.entries(ctx.groups)) {
     const items = members.filter((m) => known.has(m)).map((m) => ({ name: m, label: m.startsWith(`${group}_`) ? m.slice(group.length + 1) : m }));
     if (items.length) rows.push({ label: group[0].toUpperCase() + group.slice(1), items });

@@ -4,7 +4,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, terminals, window, checking, run } from "herdr";
-import { loadContexts, saveDev, saveBranch, saveSetting, launch, jobOf, jobMarker, failedJobs, cascade, areaRows } from "./stack-model.js";
+import { loadContexts, saveDev, saveNoDev, saveBranch, saveSetting, launch, jobOf, jobMarker, failedJobs, cascade, areaRows } from "./stack-model.js";
 
 const POLL_MS = 5000, FAIL_POLL_MS = 1000, IDLE_REFRESH_MS = 30000, LAUNCH_GRACE_MS = 8000, BRANCH_FIELDS = 24;
 const ICON = {
@@ -48,7 +48,8 @@ export class Contexts {
       return slot;
     });
     this.editing = null; this.jobs = new Map(); this.launched = new Map(); this.loadedAt = 0;
-    // Ids of jobs that failed: their tab waits for Enter, but the context is free again.
+    // Ids of jobs whose tab stays open but no longer blocks the context: failed ones waiting
+    // for Enter, and Up or Start that entered the running container.
     this.failed = new Set(); this.checkingFailed = false;
     this.editInput = InputState.new({ placeholder: "Value" });
     this.editInput.on("submit", (_e, cx) => this.submitEdit(cx));
@@ -106,7 +107,14 @@ export class Contexts {
   // The tabs running hurbie for each context; one that ended means the state changed.
   trackJobs(cx) {
     const list = terminals(), now = new Map();
-    for (const c of this.contexts) { const job = jobOf(list, c.name, this.failed); if (job) now.set(c.name, job.kind); }
+    for (const c of this.contexts) {
+      const job = jobOf(list, c.name, this.failed);
+      if (!job) continue;
+      // Up and Start end in a shell inside the container (hurbie's auto-enter), so their tab stays
+      // open: once the container runs, the job is done and the context free again.
+      if ((job.kind === "up" || job.kind === "start") && c.running) { this.failed.add(job.id); continue; }
+      now.set(c.name, job.kind);
+    }
     // A tab just asked for may not be listed yet.
     for (const [name, job] of this.launched) {
       if (now.has(name) || this.failed.has(job.id) || Date.now() - job.at > LAUNCH_GRACE_MS) this.launched.delete(name);
@@ -127,30 +135,50 @@ export class Contexts {
     return out;
   }
 
-  // Writes for one context run one after the other, so quick clicks land in order.
+  // Writes for one context run one after the other, so quick clicks land in order. Each runs in
+  // its own task, whose cx stays valid across awaits, and the queue never rejects: one failed
+  // write can't skip the next ones and leave the context "saving" for good.
   write(c, label, task, cx) {
     const prev = this.queue.get(c.name) ?? Promise.resolve();
     this.pending.set(c.name, (this.pending.get(c.name) ?? 0) + 1);
     this.edits.set(c.name, (this.edits.get(c.name) ?? 0) + 1);
-    const next = prev.then(async () => {
-      this.saving.set(c.name, label); this.errors.delete(c.name); cx.notify();
+    let finished;
+    this.queue.set(c.name, new Promise((resolve) => { finished = resolve; }));
+    cx.spawn(async (cx) => {
+      await prev;
       let failed = false;
-      try { await task(); }
+      try {
+        this.saving.set(c.name, label); this.errors.delete(c.name); cx.notify();
+        await task();
+      }
       catch (e) { this.errors.set(c.name, String(e.message ?? e)); failed = true; }
       finally {
         this.pending.set(c.name, this.pending.get(c.name) - 1);
-        this.saving.delete(c.name); cx.notify();
+        this.saving.delete(c.name); finished();
+        cx.notify();
         // After a failure, show what hurbie really kept.
         if (failed) this.reload(cx);
       }
     });
-    this.queue.set(c.name, next);
-    cx.spawn(async () => { await next; });
+  }
+
+  // The areas in dev mode: the stored dev list plus the default-dev areas not in no_dev.
+  chosenOf(c) {
+    const chosen = this.devAreas(c, this.devOf(c)), noDev = new Set(this.noDevOf(c));
+    for (const a of c.areas) if (a.defaultDev && !noDev.has(a.name)) chosen.add(a.name);
+    return chosen;
   }
 
   toggleAreas(c, names, on, cx) {
     const chosen = this.devAreas(c, this.devOf(c));
-    for (const n of names) on ? chosen.add(n) : chosen.delete(n);
+    // A default-dev area is switched through no_dev and left out of the dev list.
+    const defaults = new Set(c.areas.filter((a) => a.defaultDev).map((a) => a.name));
+    const noDev = new Set(this.noDevOf(c));
+    for (const n of names) {
+      if (defaults.has(n)) { on ? noDev.delete(n) : noDev.add(n); chosen.delete(n); }
+      else on ? chosen.add(n) : chosen.delete(n);
+    }
+    if (names.some((n) => defaults.has(n))) this.draftOf(c).noDev = [...noDev];
     // A group stored as a whole stays a group while all its areas are on; other entries stay as they were.
     const known = new Set([...c.areas.map((a) => a.name), ...c.repos, ...c.platform]);
     const dev = [];
@@ -158,7 +186,7 @@ export class Contexts {
       if (c.groups[d]) { const members = c.groups[d].filter((m) => known.has(m)); if (members.every((m) => chosen.has(m))) { dev.push(d); members.forEach((m) => chosen.delete(m)); } }
       else if (!known.has(d)) dev.push(d);
     }
-    for (const n of [...known]) if (chosen.has(n)) dev.push(n);
+    for (const n of [...known]) if (chosen.has(n) && !(defaults.has(n) && !this.devOf(c).includes(n))) dev.push(n);
     this.draftOf(c).dev = dev;
     cx.notify();
   }
@@ -166,11 +194,13 @@ export class Contexts {
   // ---- unsaved changes
 
   draftOf(c) {
-    if (!this.drafts.has(c.name)) this.drafts.set(c.name, { dev: null, settings: new Map() });
+    if (!this.drafts.has(c.name)) this.drafts.set(c.name, { dev: null, noDev: null, settings: new Map() });
     return this.drafts.get(c.name);
   }
 
   devOf(c) { return this.drafts.get(c.name)?.dev ?? c.dev; }
+
+  noDevOf(c) { return this.drafts.get(c.name)?.noDev ?? c.noDev; }
 
   overrideOf(c, s) {
     const draft = this.drafts.get(c.name);
@@ -180,19 +210,21 @@ export class Contexts {
   // The draft's entries that differ from what hurbie has stored.
   changesOf(c) {
     const draft = this.drafts.get(c.name);
-    if (!draft) return { dev: null, settings: [] };
+    if (!draft) return { dev: null, noDev: null, settings: [] };
     const dev = draft.dev && !sameSet(this.devAreas(c, draft.dev), this.devAreas(c)) ? draft.dev : null;
+    const noDev = draft.noDev && !sameSet(new Set(draft.noDev), new Set(c.noDev)) ? draft.noDev : null;
     const settings = [...draft.settings].map(([key, value]) => ({ s: c.settings.find((x) => x.key === key), value }))
       .filter(({ s, value }) => s && asStored(s.override) !== asStored(value));
-    return { dev, settings };
+    return { dev, noDev, settings };
   }
 
-  unsavedCount(c) { const { dev, settings } = this.changesOf(c); return (dev ? 1 : 0) + settings.length; }
+  unsavedCount(c) { const { dev, noDev, settings } = this.changesOf(c); return (dev ? 1 : 0) + (noDev ? 1 : 0) + settings.length; }
 
   saveDraft(c, cx) {
-    const { dev, settings } = this.changesOf(c);
+    const { dev, noDev, settings } = this.changesOf(c);
     this.drafts.delete(c.name);
     if (dev) { c.dev = dev; this.write(c, "Saving dev areas…", () => saveDev(c.name, dev), cx); }
+    if (noDev) { c.noDev = noDev; this.write(c, "Saving compiled areas…", () => saveNoDev(c.name, noDev), cx); }
     for (const { s, value } of settings) {
       s.override = value;
       this.write(c, value === null ? `Resetting ${s.key}…` : `Saving ${s.key}…`, () => saveSetting(c.name, s.key, value), cx);
@@ -256,14 +288,19 @@ export class Contexts {
   // ---- actions
 
   // Waits for this context's saves first: hurbie must read the settings just chosen.
-  async act(kind, c, cx) {
+  act(kind, c, cx) {
     if (this.jobs.has(c.name) || this.waiting.has(c.name)) return;
     if (this.pending.get(c.name)) {
+      // Waits in a task: the click's cx isn't valid after an await.
       this.waiting.add(c.name); cx.notify();
-      await this.queue.get(c.name);
-      this.waiting.delete(c.name);
-      // A failed save is shown in the card; don't start on what hurbie kept instead.
-      if (this.errors.has(c.name)) { cx.notify(); return; }
+      cx.spawn(async (cx) => {
+        await this.queue.get(c.name);
+        this.waiting.delete(c.name);
+        // A failed save is shown in the card; don't start on what hurbie kept instead.
+        if (this.errors.has(c.name)) { cx.notify(); return; }
+        this.act(kind, c, cx);
+      });
+      return;
     }
     const id = launch(kind, c.name, { devBelow: this.devBelow(c) });
     this.launched.set(c.name, { kind, id, at: Date.now() });
@@ -344,7 +381,7 @@ export class Contexts {
   }
 
   checklist(c, t) {
-    const chosen = this.devAreas(c, this.devOf(c)), below = this.devBelow(c);
+    const chosen = this.chosenOf(c), below = this.devBelow(c);
     const implied = below ? cascade(c.areas, [...chosen]) : new Set();
     const pill = (item) => {
       const on = chosen.has(item.name), forced = !on && implied.has(item.name);
