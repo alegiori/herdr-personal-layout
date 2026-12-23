@@ -62,8 +62,9 @@ export class Contexts {
   // ---- data
 
   reload(cx) {
-    if (this.loading) return;
-    this.loading = true;
+    // Asked during a read: read again after it, since that read may predate what changed (a job that just ended).
+    if (this.loading) { this.reloadAgain = true; return; }
+    this.loading = true; this.reloadAgain = false;
     const editsBefore = new Map(this.edits);
     cx.spawn(async (cx) => {
       try {
@@ -78,7 +79,10 @@ export class Contexts {
           if (slot && slot.value === slot.shown) { slot.value = slot.shown = c.branch ?? ""; slot.input.set_value(slot.value); }
         }
       } catch (e) { this.error = String(e.message ?? e); }
-      finally { this.loading = false; this.loaded = true; this.loadedAt = Date.now(); cx.notify(); }
+      finally {
+        this.loading = false; this.loaded = true; this.loadedAt = Date.now(); cx.notify();
+        if (this.reloadAgain) this.reload(cx);
+      }
     });
     cx.notify();
   }
@@ -112,6 +116,8 @@ export class Contexts {
       // Up and Start end in a shell inside the container (hurbie's auto-enter), so their tab stays
       // open: once the container runs, the job is done and the context free again.
       if ((job.kind === "up" || job.kind === "start") && c.running) { this.failed.add(job.id); continue; }
+      // Likewise a Stop is done once the container no longer runs, even while its tab is still open.
+      if (job.kind === "stop" && !c.running) { this.failed.add(job.id); continue; }
       now.set(c.name, job.kind);
     }
     // A tab just asked for may not be listed yet.
