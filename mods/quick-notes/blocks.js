@@ -30,10 +30,15 @@ export function onEnter(text, caret) {
   const from = text.lastIndexOf("\n", caret - 1) + 1, nl = text.indexOf("\n", caret), to = nl < 0 ? text.length : nl;
   const line = text.slice(from, to), m = LINE_PREFIX.exec(line);
   if (!m) return { kind: "split", before: text.slice(0, caret), after: text.slice(caret) };
-  // An empty item ends the list.
   if (line.slice(m[0].length).trim() === "") {
+    // An empty nested item moves one level out, as in Word or Notion.
+    if (m[1].length) {
+      const out = m[1].replace(/^( {1,4}|\t)/, ""), shorter = line.replace(m[1], out);
+      return { kind: "replace", text: text.slice(0, from) + shorter + text.slice(to), caret: from + shorter.length };
+    }
+    // An empty top-level item ends the list; the caret stays where the item was.
     const cut = from > 0 ? from - 1 : from, rest = text.slice(0, cut) + text.slice(to);
-    return { kind: "replace", text: rest, caret: rest.length, ended: true };
+    return { kind: "replace", text: rest, caret: cut, ended: true };
   }
   const marker = m[2], next = /^\d+\. $/.test(marker) ? `${parseInt(marker, 10) + 1}. ` : marker.startsWith("- [") ? "- [ ] " : marker;
   const insert = `\n${m[1]}${next}`;

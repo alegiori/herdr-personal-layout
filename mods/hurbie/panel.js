@@ -216,19 +216,29 @@ export class Panel {
     cx.notify();
   }
 
-  async loadOpen(r, cx) {
+  // Runs `body` in a task and resolves with its result: a click's or a render's cx is stale after an await,
+  // so a redraw at the end would throw and leave the panel showing the old state ("working…").
+  inTask(cx, body, fallback) {
+    return new Promise((resolve) => cx.spawn(async (cx) => {
+      try { resolve(await body(cx)); } catch (e) { resolve(fallback(e)); }
+    }));
+  }
+
+  loadOpen(r, cx) {
     const st = this.repoState(r.dir);
-    if (st.loading) { st.again = true; return; }
+    if (st.loading) { st.again = true; return Promise.resolve(); }
     st.loading = true;
-    do {
-      st.again = false;
-      try {
-        const groups = await loadFiles(r);
-        st.groups = groups;
-      } catch (e) { st.groups = { merge: [], staged: [], working: [] }; st.error = String(e.message ?? e); }
-    } while (st.again);
-    st.loading = false;
-    cx.notify();
+    return this.inTask(cx, async (cx) => {
+      do {
+        st.again = false;
+        try {
+          const groups = await loadFiles(r);
+          st.groups = groups;
+        } catch (e) { st.groups = { merge: [], staged: [], working: [] }; st.error = String(e.message ?? e); }
+      } while (st.again);
+      st.loading = false;
+      cx.notify();
+    }, () => { st.loading = false; });
   }
 
   // Opens the file in a file-browser viewer tab of the active space.
@@ -243,18 +253,24 @@ export class Panel {
     openDiffTab(r.dir, file);
   }
 
-  async act(action, cx, { reopen = true } = {}) {
+  act(action, cx, { reopen = true } = {}) {
     const r = this.find(action.repo.dir);
     this.busy.add(action.repo.dir); cx.notify();
-    const result = await perform_and_report({ ...action, ctx: this.ctx() });
-    this.busy.delete(action.repo.dir);
-    if (r) await loadStatus(r, this.own());
-    if (reopen && r && this.isOpen(r)) await this.loadOpen(r, cx);
-    if (result.confirm || result.input) openDialog({ ...(result.confirm ?? result.input), kind: result.confirm ? "confirm" : "input", values: result.confirm?.values });
-    else if (!result.ok) notify({ title: "Couldn't do that", body: result.message, level: "error" });
-    else if (result.message) notify({ title: result.message, level: "success", timeout: 3000 });
-    cx.notify();
-    return result;
+    return this.inTask(cx, async (cx) => {
+      const result = await perform_and_report({ ...action, ctx: this.ctx() });
+      this.busy.delete(action.repo.dir);
+      if (r) await loadStatus(r, this.own());
+      if (reopen && r && this.isOpen(r)) await this.loadOpen(r, cx);
+      if (result.confirm || result.input) openDialog({ ...(result.confirm ?? result.input), kind: result.confirm ? "confirm" : "input", values: result.confirm?.values });
+      else if (!result.ok) notify({ title: "Couldn't do that", body: result.message, level: "error" });
+      else if (result.message) notify({ title: result.message, level: "success", timeout: 3000 });
+      cx.notify();
+      return result;
+    }, (e) => {
+      this.busy.delete(action.repo.dir);
+      notify({ title: "Couldn't do that", body: String(e.message ?? e), level: "error" });
+      return { ok: false, message: String(e.message ?? e) };
+    });
   }
 
   filesOp(r, op, files, cx) {
@@ -589,8 +605,8 @@ export class Panel {
     this.checkShared(cx);
     this.checkCommand(cx);
     const t = theme();
-    const iconBtn = (id, name, onClick, active, label) => h_flex().id(id).size(26).flex_none().items_center().justify_center().rounded(6).cursor_pointer().text_color(active ? t.accent : t.muted)
-      .when(active, (e) => e.bg(t.selected)).hover((st) => st.bg(t.hover)).on_click(onClick).child(svg(name).size(14));
+    const iconBtn = (id, name, onClick, active, tip) => h_flex().id(id).size(26).flex_none().items_center().justify_center().rounded(6).cursor_pointer().text_color(active ? t.accent : t.muted)
+      .when(active, (e) => e.bg(t.selected)).hover((st) => st.bg(t.hover)).when(Boolean(tip), (e) => e.tooltip(tip)).on_click(onClick).child(svg(name).size(14));
     const context = this.contextName();
     return v_flex().id("hurbie").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(12.5).track_focus(this.handle)
       .on_size_change((size, cx) => { if (Math.abs(size.height - this.height) > 1) { this.height = size.height; cx.notify(); } })
@@ -599,10 +615,9 @@ export class Panel {
         .child(div().font_semibold().child("Hurbie"))
         .when(this.pipes?.state === "notoken", (e) => e.child(div().text_size(10.5).text_color(t.dim).child("no GitLab token")))
         .when(this.pipes?.state === "refused", (e) => e.child(div().text_size(10.5).text_color(t.ansi3).child("GitLab token refused")))
-        .when(Boolean(this.fetching), (e) => e.child(div().text_size(10.5).text_color(t.dim).child(`fetching ${this.fetching.done}/${this.fetching.total}`)))
         .child(div().flex_1())
-        .child(iconBtn("hr-fetch", icon("cloud-download"), (_e, cx) => this.fetchAll(cx), !!this.fetching))
-        .child(iconBtn("hr-refresh", GRAPH("refresh"), (_e, cx) => this.reload(cx), this.loading))
+        // One refresh for the whole panel: the contexts and the repos.
+        .child(iconBtn("hr-refresh", GRAPH("refresh"), (_e, cx) => { this.stack.reload(cx); this.reload(cx); }, this.loading || this.stack.loading, "Read the contexts and repos again"))
         .child(iconBtn("hr-settings", GRAPH("settings"), () => this.openMenu(this.titleMenu()), false)))
       // The contexts take at most half the panel when unfolded; the repos keep the rest.
       .child(this.stack.section(cx, {
@@ -619,6 +634,9 @@ export class Panel {
         .child(div().min_w(0).truncate().text_size(12).text_color(t.foreground).child(context ?? (this.state === "loading" ? "…" : "no context")))
         .when(!this.chosen, (e) => e.child(div().flex_none().text_size(10.5).text_color(t.dim).child("follows space")))
         .child(div().flex_1())
+        .when(Boolean(this.fetching), (e) => e.child(div().flex_none().text_size(10.5).text_color(t.dim).child(`fetching ${this.fetching.done}/${this.fetching.total}`)))
+        .when(Boolean(this.w), (e) => e.child(iconBtn("hr-fetch", icon("cloud-download"), (_e, cx) => { cx.stop_propagation(); this.fetchAll(cx); }, !!this.fetching, "Fetch all repos from the remote")
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())))
         .child(h_flex().id("hr-group").flex_none().h(24).px(8).gap(5).items_center().rounded(6).border_1().border_color(t.border).cursor_pointer().hover((st) => st.bg(t.hover)).text_size(11.5).tooltip("Group the repos by")
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .on_click((_e, cx) => { cx.stop_propagation(); this.openMenu([["area", "Area"], ["feature", "Feature"]].map(([value, label]) => ({ label, icon: null, selected: this.groupBy === value, run: { type: "group", value } }))); })

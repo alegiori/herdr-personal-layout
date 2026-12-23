@@ -3,11 +3,11 @@ import { focused, theme, props, shared, setShared } from "herdr";
 import { activeAccountId, claudeConfigDirs, marksActiveAccount, providersFor } from "./providers/index.js";
 import { KEY_PREFS, KEY_REFRESH, KEY_STATE, nowS, refreshCooling, states, viewActions } from "./actions.js";
 import { runProviderHelper, readTerminalSession } from "./io/helpers.js";
-import { PANEL, barModel, cardModel, chooseDensity, sessionNumbersWidth, wanted } from "./lib/view.js";
+import { DENSITY, PANEL, barModel, cardModel, chooseDensity, wanted } from "./lib/view.js";
 import { effectivePrefs, inPanel } from "./lib/prefs.js";
 import { sessionOnBar, sessionView } from "./lib/session.js";
 import { NEVER_FETCHED, crashedState, fetchedState } from "./lib/fetch-state.js";
-import { statusBar } from "./ui/bar.js";
+import { BAR_W, statusBar } from "./ui/bar.js";
 import { limitsPanel } from "./ui/panel.js";
 import { settingsPanel } from "./ui/settings.js";
 
@@ -140,10 +140,30 @@ export default class UsageLimits extends View {
     const t = theme();
     const model = barModel(states(), prefs, nowS(), this.providers, this.activeAccount);
     const numbers = sessionOnBar(this.session?.data, prefs);
-    const room = this.width ? this.width - BAR_PADDING_W - sessionNumbersWidth(numbers) : Infinity;
+    // Always the fullest view: the bars grow to fill the block instead of the view shrinking.
+    const density = chooseDensity(model, Infinity, prefs.showBars);
+    const bars = density === DENSITY.FULL
+      ? model.groups.reduce((sum, g) => sum + g.segments.length, 0) + numbers.filter((n) => n.fill != null).length : 0;
+    const barWidth = this.fitBarWidth(bars);
+    this.drawn = { bars, barWidth };
     return statusBar({
-      model, numbers, density: chooseDensity(model, room, prefs.showBars), border: props()?.border,
+      model, numbers, density, barWidth, border: props()?.border,
       panel: this.drawPanel(t, prefs), onResize: this.act.resize, onHover: this.act.hover,
+      onContentSize: (size, cx) => this.contentSized(size, cx),
     }, t);
+  }
+
+  // Bar width that makes the content as wide as the block: the content without its bars is measured.
+  fitBarWidth(bars) {
+    const m = this.measured;
+    if (!bars || !this.width || !m) return BAR_W;
+    const rest = m.width - m.bars * m.barWidth;
+    return Math.max(BAR_W, Math.floor((this.width - BAR_PADDING_W - rest) / bars));
+  }
+
+  contentSized(size, cx) {
+    const before = this.measured;
+    this.measured = { width: size.width, ...this.drawn };
+    if (!before || Math.abs(before.width - size.width) >= 1) cx.notify();
   }
 }

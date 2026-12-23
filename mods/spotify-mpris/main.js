@@ -9,7 +9,9 @@ import { readPins, pinPlaylist } from "./pins.js";
 
 const POLL_MS = 3000;
 const TIMEOUT_MS = 3000;
-const BLOCK_W = 250; // the bar block's width when nothing was remembered
+const BLOCK_W = 250; // the bar block's width until its content is measured
+const TITLE_MAX_W = 170; // the track title truncates past this
+const BAR_PAD_W = 8; // the bar's left and right padding
 const CARD_W = 380;
 const CARD_H = 430;
 const COVER = 82;
@@ -67,7 +69,7 @@ export default class SpotifyMpris extends View {
       const before = this.player;
       this.player = next;
       this.readAt = Date.now();
-      this.showBlock(next !== null);
+      this.showBlock();
       if (next?.track?.artUrl) this.fetchCover(next.track.artUrl, cx);
       const same = before && next && before.status === next.status && before.volume === next.volume
         && before.track?.id === next.track?.id && before.track?.title === next.track?.title;
@@ -75,17 +77,28 @@ export default class SpotifyMpris extends View {
     });
   }
 
-  // With `block` in the props (its layout block's id), the block has width only while Spotify runs.
-  // It collapses to 0 px instead of hiding: a hidden block never starts its mod, so it couldn't come back.
-  showBlock(running) {
+  // With `block` in the props (its layout block's id), the block stays shown, also while Spotify is closed,
+  // and is as wide as its content. Earlier versions hid it or left it at 0 px: undo that once.
+  showBlock() {
     const block = props()?.block;
-    if (!block || props()?.overlay || this.blockShown === running) return;
-    this.blockShown = running;
+    if (!block || props()?.overlay || this.blockShown) return;
+    this.blockShown = true;
     const node = findNode(layout(), block);
     if (node?.hidden) run("layout.show", { id: block });
-    const width = node?.size?.px;
-    if (width > 0) localStorage.setItem("blockWidth", String(width));
-    run("layout.resize", { id: block, px: running ? Number(localStorage.getItem("blockWidth")) || BLOCK_W : 0 });
+    this.resizeBlock(this.fitWidth ?? BLOCK_W);
+  }
+
+  // The bar's content was measured: fit the block to it.
+  fitBlock(contentWidth) {
+    this.fitWidth = Math.ceil(contentWidth) + BAR_PAD_W;
+    if (this.blockShown) this.resizeBlock(this.fitWidth);
+  }
+
+  resizeBlock(px) {
+    const block = props()?.block;
+    if (!block || this.blockPx === px) return;
+    this.blockPx = px;
+    run("layout.resize", { id: block, px });
   }
 
   // The cover goes under the app home: image() only reads from there. A new name per cover, since
@@ -347,10 +360,11 @@ export default class SpotifyMpris extends View {
     const track = this.player?.track;
     const label = !running ? "Spotify · not running"
       : track ? `${track.title}${track.artist ? ` · ${track.artist}` : ""}` : "Spotify";
-    return h_flex().id("spotify-trigger").gap(6).items_center().min_w(0).w(242).h(24).px(8).rounded(7).hover((el) => el.bg("#1b1d20"))
+    return h_flex().id("spotify-trigger").gap(6).items_center().flex_none().h(24).px(8).rounded(7).hover((el) => el.bg("#1b1d20"))
       .on_hover((on) => { this.hovered = on; })
+      .on_size_change((size) => this.fitBlock(size.width))
       .when(running, (el) => el.child(this.equalizer(playing, 11)))
-      .child(div().id("spotify-title").flex_1().min_w(0).truncate().when(!running, (el) => el.text_center()).text_color(playing ? t.foreground : t.dim).child(label))
+      .child(div().id("spotify-title").max_w(TITLE_MAX_W).min_w(0).truncate().when(!running, (el) => el.text_center()).text_color(playing ? t.foreground : t.dim).child(label))
       .when(running, (el) => el
         .child(this.button("spotify-prev", "previous", "Previous", "Previous"))
         .child(this.button("spotify-play", playing ? "pause" : "play", "PlayPause", playing ? "Pause" : "Play"))

@@ -4,7 +4,7 @@ import { DIMMED, ICON_SIZE, activeAccountDot, divider, levelColor, limitNumberCo
 import { DENSITY } from "../lib/view.js";
 import { PANEL_CLOSE_DELAY_MS } from "../lib/mod.js";
 
-const BAR_W = 30;
+export const BAR_W = 30; // the bars' narrowest width
 const PANEL_OPEN_DELAY_MS = 350;
 
 const ACCOUNT_TAG_GAP = 4;
@@ -19,10 +19,10 @@ function groupIcon(g, t) {
   return h_flex().gap(ACCOUNT_TAG_GAP).items_center().flex_none().child(icon).child(accountTag(g.tag, t));
 }
 
-function segment(s, density, t) {
+function segment(s, density, barWidth, t) {
   return h_flex().gap(5).items_center().flex_none()
     .when(density < DENSITY.NO_LABELS, (e) => e.child(label(s.short, t)))
-    .when(density === DENSITY.FULL, (e) => e.child(usageBar(BAR_W, s.fill, s.tick, levelColor(s.level, t), t, s.projected)))
+    .when(density === DENSITY.FULL, (e) => e.child(usageBar(barWidth, s.fill, s.tick, levelColor(s.level, t), t, s.projected)))
     .child(div().whitespace_nowrap().text_color(limitNumberColor(s.level, s.text, t)).child(density === DENSITY.BRIEF ? s.brief : s.text));
 }
 
@@ -32,39 +32,39 @@ function spendSegment(today, t) {
     .child(div().whitespace_nowrap().text_color(t.foreground).child(today));
 }
 
-function providerGroup(g, density, t) {
+function providerGroup(g, density, barWidth, t) {
   return h_flex().id(`ul-${g.providerId}`).gap(density === DENSITY.FULL ? 10 : 8).items_center().flex_none()
     .opacity(g.dim ? DIMMED : 1)
     .when(g.active === true, (e) => e.child(activeAccountDot(t)))
     .child(groupIcon(g, t))
     .when(g.mark != null, (e) => e.child(div().text_color(t.dim).child(g.mark)))
-    .children(g.segments.map((s) => segment(s, density, t)))
+    .children(g.segments.map((s) => segment(s, density, barWidth, t)))
     .when(g.spend != null, (e) => e.child(spendSegment(g.spend, t)));
 }
 
-function sessionSegment(n, density, t) {
+function sessionSegment(n, density, barWidth, t) {
   return h_flex().gap(5).items_center().flex_none()
     .when(n.label != null, (e) => e.child(label(n.label, t)))
     .when(n.icon != null, (e) => e.child(svg(modIcon(n.icon)).size(ICON_SIZE).text_color(t.dim)))
-    .when(n.fill != null && density === DENSITY.FULL, (e) => e.child(usageBar(BAR_W, n.fill, null, levelColor(n.level, t), t)))
+    .when(n.fill != null && density === DENSITY.FULL, (e) => e.child(usageBar(barWidth, n.fill, null, levelColor(n.level, t), t)))
     .child(div().whitespace_nowrap().text_color(n.fill != null ? levelColor(n.level, t) : sessionNumberColor(n.level, n.text, t)).child(n.text));
 }
 
-function sessionNumbers(numbers, density, t) {
+function sessionNumbers(numbers, density, barWidth, t) {
   return h_flex().gap(density === DENSITY.FULL ? 10 : 8).items_center().flex_none()
-    .children(numbers.map((n) => sessionSegment(n, density, t)));
+    .children(numbers.map((n) => sessionSegment(n, density, barWidth, t)));
 }
 
-function limitsTrigger({ model, numbers, density, onHover }, t) {
-  const content = h_flex().id("ul-content").gap(14).items_center().flex_none().on_hover(onHover);
+function limitsTrigger({ model, numbers, density, barWidth, onHover, onContentSize }, t) {
+  const content = h_flex().id("ul-content").gap(14).items_center().flex_none().on_hover(onHover).on_size_change(onContentSize);
   if (numbers.length) {
-    content.child(sessionNumbers(numbers, density, t));
+    content.child(sessionNumbers(numbers, density, barWidth, t));
     if (!model.empty) content.child(divider(t));
   }
   if (model.empty) content.child(div().id("ul-empty").child(svg(modIcon("gauge")).size(14)));
   model.groups.forEach((g, i) => {
     if (i > 0) content.child(divider(t));
-    content.child(providerGroup(g, density, t));
+    content.child(providerGroup(g, density, barWidth, t));
   });
   return content;
 }

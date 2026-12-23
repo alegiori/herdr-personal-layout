@@ -5,7 +5,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, EditorState, Editor, InputState, Input, Scrollbar, TextView } from "gpui-base";
 import { theme, appHome, exec, writeTextFile, readTextFile, checking, shared, openOverlay, props, notify } from "herdr";
-import { applyFormat } from "./format.js";
+import { applyFormat, previewText } from "./format.js";
 import { onEnter } from "./blocks.js";
 import { FormatMenu, MENU_HEIGHT } from "./menu.js";
 
@@ -42,9 +42,11 @@ const nameOf = (n) => oneLine(n.title) || titleOf(n.text);
 
 // The toolbar, in groups split by a thin line: [format id, icon, tooltip].
 const TOOLBAR = [
-  [["bold", "bold", "Bold (Ctrl+B)"], ["italic", "italic", "Italic (Ctrl+I)"], ["strike", "strikethrough", "Strikethrough"], ["code", "code", "Inline code"]],
+  [["bold", "bold", "Bold (Ctrl+B)"], ["italic", "italic", "Italic (Ctrl+I)"], ["underline", "underline", "Underline (Ctrl+U)"], ["strike", "strikethrough", "Strikethrough"]],
+  [["highlight", "highlighter", "Highlight"], ["superscript", "superscript", "Superscript"], ["subscript", "subscript", "Subscript"], ["code", "code", "Inline code"]],
   [["link", "link", "Link (Ctrl+K)"]],
-  [["bullet", "list", "Bulleted list"], ["numbered", "list-ordered", "Numbered list"], ["task", "list-checks", "Checklist"]],
+  [["bullet", "list", "Bulleted list"], ["numbered", "list-ordered", "Numbered list"], ["task", "list-checks", "Checklist"],
+    ["outdent", "list-indent-decrease", "Decrease indent (Shift+Tab)"], ["indent", "list-indent-increase", "Increase indent (Tab)"]],
   [["quote", "quote", "Quote"], ["codeblock", "square-code", "Code block"], ["divider", "minus", "Divider"]],
 ];
 // The block format menu: [format id, label, preview text size, bold].
@@ -95,7 +97,7 @@ class Notes {
     // One editor for the open note: its markdown, styled as it is typed.
     const t = theme();
     this.editor = EditorState.new({
-      language: "markdown", line_numbers: false, folding: false, soft_wrap: true, tab_size: 2,
+      language: "markdown", line_numbers: false, folding: false, soft_wrap: true, tab_size: 4,
       font_family: NOTE_FONT, font_size: 14,
       syntax: { heading: t.foreground, strong: t.foreground, code: t.ansi2, quote: t.muted, list: t.accent, link: t.ansi4, punctuation: t.dim },
     });
@@ -396,11 +398,17 @@ class Notes {
       .when(this.preview, (e) => e.child(div().flex_1().min_h(0).relative()
         .child(div().id("note-preview").absolute().inset_0().overflow_y_scroll().px(14).py(10)
           .child(text.trim()
-            ? TextView.markdown(`note-md-${note?.id}-${text.length}`, text).font_family(NOTE_FONT).text_size(14).w_full().min_w(0).scrollable(false)
+            ? TextView.markdown(`note-md-${note?.id}-${text.length}`, previewText(text)).font_family(NOTE_FONT).text_size(14).w_full().min_w(0).scrollable(false)
             : div().text_color(t.dim).child("Nothing written yet.")))
         .child(Scrollbar.vertical("note-preview").absolute().inset_0())))
       // The caret moving doesn't change the text: redraw so the toolbar and status bar follow it.
       .when(!this.preview, (e) => e.child(div().id("note-editor-box").flex_1().min_h(0).px(10).py(8)
+        // Tab and Shift+Tab move the whole line in or out, wherever the caret is, as in Notion.
+        .on_key_down((e, cx) => {
+          if (e.key !== "tab" || e.modifiers.control || e.modifiers.alt) return;
+          cx.stop_propagation();
+          this.formatSelection(e.modifiers.shift ? "outdent" : "indent", cx);
+        })
         .on_key_up((_e, cx) => cx.notify())
         .on_mouse_up("left", (_e, cx) => cx.notify())
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.openFormatMenu(); })
@@ -418,7 +426,7 @@ class Notes {
       .on_key_down((e, cx) => {
         if (e.key === "escape" && this.blockMenu) { this.blockMenu = false; cx.notify(); cx.stop_propagation(); return; }
         if (e.key === "escape" && this.openId) { this.close(cx); cx.stop_propagation(); return; }
-        const id = e.modifiers.control && !e.modifiers.shift && !e.modifiers.alt ? { b: "bold", i: "italic", k: "link" }[e.key] : null;
+        const id = e.modifiers.control && !e.modifiers.shift && !e.modifiers.alt ? { b: "bold", i: "italic", u: "underline", k: "link" }[e.key] : null;
         if (id && this.openId && !this.preview) { this.formatSelection(id, cx); cx.stop_propagation(); }
       })
       .child(this.openId ? this.renderEditor(t) : this.renderList(t));

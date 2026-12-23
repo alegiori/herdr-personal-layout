@@ -331,6 +331,17 @@
               }
             },
             {
+              "id": "disk-status",
+              "type": "block",
+              "content": {
+                "mod": "disk-status"
+              },
+              "size": {
+                "px": 230
+              },
+              "min": 110
+            },
+            {
               "id": "usage-limits",
               "type": "block",
               "content": {
@@ -361,8 +372,7 @@
               },
               "size": {
                 "px": 250
-              },
-              "hidden": true
+              }
             }
           ],
           "size": {

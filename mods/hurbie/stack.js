@@ -9,7 +9,6 @@ import { loadContexts, saveDev, saveNoDev, saveBranch, saveSetting, launch, jobO
 const POLL_MS = 5000, FAIL_POLL_MS = 1000, IDLE_REFRESH_MS = 30000, LAUNCH_GRACE_MS = 8000, BRANCH_FIELDS = 24;
 const ICON = {
   chevron: (open) => `mods/sidebar/icons/chevron-${open ? "down" : "right"}.svg`,
-  refresh: "mods/hurbie/icons/refresh.svg",
   check: "mods/file-browser/icons/check.svg",
   reset: "mods/hurbie/icons/reset.svg",
   spinner: "mods/workspace-chrome/spinner.svg",
@@ -529,8 +528,7 @@ export class Contexts {
         .child(div().text_size(13).font_semibold().text_color(t.foreground).child("Contexts"))
         .when(running > 0, (e) => e.child(div().text_size(10.5).text_color(t.ansi2).child(`${running} running`)))
         .child(div().flex_1())
-        .child(iconBtn("hs-follow", ICON.follow, view.following ? "Following the active space's context" : "Follow the active space's context", (cx) => view.onFollow(cx), view.following))
-        .child(iconBtn("hs-refresh", ICON.refresh, "Read the contexts again", (cx) => this.reload(cx), false, this.loading)))
+        .child(iconBtn("hs-follow", ICON.follow, view.following ? "Following the active space's context" : "Follow the active space's context", (cx) => view.onFollow(cx), view.following)))
       .when(!this.folded, (e) => e.child(v_flex().id("hs-list").max_h(view.maxHeight).overflow_y_scroll().px(6).pt(6).pb(8).border_t(1).border_color(t.border).gap(2).children(this.body(t, cx, view))));
   }
 }
