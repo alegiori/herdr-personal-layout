@@ -145,11 +145,11 @@ export default class UsageLimits extends View {
     const bars = density === DENSITY.FULL
       ? model.groups.reduce((sum, g) => sum + g.segments.length, 0) + numbers.filter((n) => n.fill != null).length : 0;
     const barWidth = this.fitBarWidth(bars);
-    this.drawn = { bars, barWidth };
     return statusBar({
       model, numbers, density, barWidth, border: props()?.border,
       panel: this.drawPanel(t, prefs), onResize: this.act.resize, onHover: this.act.hover,
-      onContentSize: (size, cx) => this.contentSized(size, cx),
+      // The size is paired with the bar width this render drew, not with a later render's.
+      onContentSize: (size, cx) => this.contentSized(size, { bars, barWidth }, cx),
     }, t);
   }
 
@@ -161,9 +161,11 @@ export default class UsageLimits extends View {
     return Math.max(BAR_W, Math.floor((this.width - BAR_PADDING_W - rest) / bars));
   }
 
-  contentSized(size, cx) {
+  contentSized(size, drawn, cx) {
     const before = this.measured;
-    this.measured = { width: size.width, ...this.drawn };
-    if (!before || Math.abs(before.width - size.width) >= 1) cx.notify();
+    this.measured = { width: size.width, ...drawn };
+    // Redraw only when the bar width would really change, so a 1 px rounding step can't flip back and forth.
+    const widthNow = before ? this.fitBarWidth(drawn.bars) : null;
+    if (!before || Math.abs(widthNow - drawn.barWidth) >= 2) cx.notify();
   }
 }
